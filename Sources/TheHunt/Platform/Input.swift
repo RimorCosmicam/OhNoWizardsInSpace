@@ -118,7 +118,8 @@ final class InputCollector {
         if kb.down.contains(Key.space) || kb.down.contains(Key.enter) { f.hold = true }
         if let pad = (GCController.current ?? GCController.controllers().first)?.extendedGamepad, pad.buttonA.isPressed { f.hold = true }
         // on-screen touch controls (iOS): the floating stick and blink taps
-        mv += TouchInput.move
+        f.move += TouchInput.move
+        if f.move.lengthSq > 1 { f.move = f.move.normalized }
         if TouchInput.blink { f.blink = true; TouchInput.blink = false }
         if TouchInput.confirm { f.confirm = true; TouchInput.confirm = false }
         if TouchInput.left { f.left = true; TouchInput.left = false }
@@ -139,6 +140,9 @@ final class Pointer {
     private var clicked = false
     var scroll: Float = 0
     private var dragY: Float = 0
+
+    /// A finger lands: jump there without counting it as a drag.
+    func press(_ p: V2) { pos = p }
 
     func update(_ p: V2, moved m: Bool, clicked c: Bool) {
         // dragging with the button held (or a finger down) scrolls lists like a phone
@@ -163,9 +167,9 @@ final class Pointer {
 /// Touch controls (iOS). The floating stick lives in virtual pixels so the UI can draw it.
 enum TouchInput {
     #if os(iOS)
-    static let enabled = true
+    nonisolated(unsafe) static var enabled = true
     #else
-    static let enabled = false
+    nonisolated(unsafe) static var enabled = false
     #endif
     static let stickRadius: Float = 34
     nonisolated(unsafe) static var origin: V2? = nil     // where the thumb first touched

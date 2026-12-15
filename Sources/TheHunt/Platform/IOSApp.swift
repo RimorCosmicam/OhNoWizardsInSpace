@@ -16,6 +16,8 @@ final class AppState: ObservableObject {
         // game audio mixes with the user's own music and respects the silent switch
         try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
+        // big chunky pixels on a phone held at arm's length; a tablet gets more room
+        Renderer.shortSide = UIDevice.current.userInterfaceIdiom == .pad ? 460 : 300
         guard let device = MTLCreateSystemDefaultDevice() else { fatalError("Metal is not available on this device.") }
         do {
             renderer = try Renderer(device: device, game: game)
@@ -48,6 +50,7 @@ final class TouchGameView: MTKView {
     weak var game: Game?
     private var stickTouch: UITouch?
     private var pointerTouch: UITouch?
+    private var pointerStart = V2.zero, pointerDragged = false
 
     override init(frame: CGRect, device: MTLDevice?) {
         super.init(frame: frame, device: device)
@@ -66,8 +69,10 @@ final class TouchGameView: MTKView {
     private func pointerDown(_ t: UITouch, _ v: V2) {
         guard pointerTouch == nil else { return }
         pointerTouch = t
+        pointerStart = v
+        pointerDragged = false
+        Pointer.shared.press(v)
         Pointer.down = true
-        Pointer.shared.update(v, moved: false, clicked: true)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -108,6 +113,7 @@ final class TouchGameView: MTKView {
                 }
                 TouchInput.thumb = v
             } else if t === pointerTouch {
+                if (v - pointerStart).length > 8 { pointerDragged = true }
                 Pointer.shared.update(v, moved: false, clicked: false)
             }
         }
@@ -116,7 +122,12 @@ final class TouchGameView: MTKView {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             if t === stickTouch { stickTouch = nil; TouchInput.origin = nil; TouchInput.thumb = nil }
-            if t === pointerTouch { pointerTouch = nil; Pointer.down = false }
+            if t === pointerTouch {
+                // a tap counts when the finger lifts, and only if it didn't drag a list
+                pointerTouch = nil
+                Pointer.down = false
+                if !pointerDragged { Pointer.shared.update(virt(t), moved: false, clicked: true) }
+            }
         }
     }
 

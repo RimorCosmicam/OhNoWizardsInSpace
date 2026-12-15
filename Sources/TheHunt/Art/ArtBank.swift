@@ -65,7 +65,7 @@ final class ArtBank {
     private(set) var dragonfire: [Int] = []
     private(set) var peelArt = 0, lampArt = 0, mothArt = 0, rodArt = 0, syringeArt = 0, canisterArt = 0, cutoutArt = 0, corgi: [Int] = []
     private(set) var cardbox = 0, stampArt = 0, glove = 0, mirrorArt = 0, gnomes: [Int] = [], anvilArt = 0
-    private(set) var shard = 0, rune = 0, star5 = 0, ice = 0, hairball = 0, books: [Int] = [], note = 0, flame = 0, sword = 0, title = 0, puff = 0, titleStation = 0
+    private(set) var shard = 0, rune = 0, star5 = 0, ice = 0, hairball = 0, books: [Int] = [], note = 0, flame = 0, sword = 0, title = 0, puff = 0, titleStation = 0, titleTall = 0
     private(set) var crystals: [Int] = []
     private(set) var potion = 0
     private(set) var blood: [Int] = []
@@ -199,6 +199,8 @@ final class ArtBank {
         weaponIcons = WeaponID.allCases.map { a.add(StationArt.weaponIcon($0)) }
         passiveIcons = PassiveID.allCases.map { a.add(StationArt.passiveIcon($0)) }
         for n in ["heart", "lock", "check", "target", "skull", "star", "potion", "focus", "fortify"] { icons[n] = a.add(StationArt.icon(n)) }
+        // the tall title backdrop goes in last: a 290-pixel row would waste the sheet for everything after it
+        titleTall = a.add(TitleArt.sceneTall())
 
         font = ArtBank.rasterFont(name: "Monaco", size: 10, into: a)
         bigFont = ArtBank.rasterFont(name: "Monaco", size: 10, into: a, bold: true)

@@ -23,7 +23,8 @@ final class Game {
     var quitRequested = false
     var unlockMessages: [String] = []
     var unlockScroll = 0
-    var touchBack = false, touchPause = false      // the on-screen Back and pause buttons (iOS)
+    var touchBack = false, touchPause = false
+    var menuScroll: Float = 0, menuScrollMax: Float = 0   // wizard / station lists that scroll on small screens      // the on-screen Back and pause buttons (iOS)
     var unlockRows = 10, unlockRowH: Float = 20     // set by the UI each frame: how many rows show, and how tall
     private var scrollAcc: Float = 0                // part-rows of wheel or drag not yet spent
     var settings = Settings()
@@ -449,6 +450,7 @@ final class Game {
 
     func setScreen(_ s: Screen) {
         screen = s
+        menuScroll = 0
         jukebox = nil
         if s == .journal { progress.journal[JournalRef.track(0).key] = max(1, progress.journal[JournalRef.track(0).key] ?? 0) }
         phaseTime = 0
@@ -837,6 +839,10 @@ final class Game {
         var input = frameInput
         if touchBack { input.back = true; touchBack = false }
         if touchPause { input.pause = true; touchPause = false }
+        // drag (or wheel) a card list when it's taller than the screen: wizards, stations, level-up choices
+        if (phase == .menu && (screen == .wizards || screen == .stations)) || phase == .levelUp {
+            menuScroll = max(0, min(menuScrollMax, menuScroll - input.dragY + input.scroll * 24))
+        }
         let dt = min(max(rawDt, 0), 1.0 / 30.0)
         clock += dt
         phaseTime += dt
@@ -2192,6 +2198,7 @@ final class Game {
 
     func openLevelUp() {
         pendingLevels -= 1
+        menuScroll = 0
         options = rollOptions()
         setPhase(.levelUp)
         levelPulse = 1
@@ -2206,8 +2213,9 @@ final class Game {
     var fusionsReady: [WeaponID] {
         WeaponID.fusions.filter { f in !fused(f) && !banned.contains(.weapon(f)) && f.parts.allSatisfy { p in weapons.contains { $0.id == p && $0.level >= WeaponID.fuseAt } } }
     }
-    static let wizardCols = 5
-    static let stationCols = 5
+    // the UI sets these each frame (narrow phone screens use fewer columns), so arrow keys move by a row
+    nonisolated(unsafe) static var wizardCols = 5
+    nonisolated(unsafe) static var stationCols = 5
     var perkCount: Int { PassiveID.allCases.filter { passiveLevel($0) > 0 }.count }
 
     /// Four cards with a fixed shape: improve your weakest spell, learn one of two new spells (while a slot is free),

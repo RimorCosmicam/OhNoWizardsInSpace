@@ -95,6 +95,17 @@ final class UIBuilder {
         return yy
     }
 
+    /// Like paragraph, but stops at maxY: lines that wouldn't fit aren't drawn.
+    private func paragraphFit(_ s: String, _ x: Float, _ y: Float, _ maxW: Float, _ c: V4, maxY: Float) -> Float {
+        var yy = y
+        for l in wrap(s, maxW) {
+            if yy + lineH > maxY { break }
+            _ = label(l, x, yy, c)
+            yy += lineH
+        }
+        return yy
+    }
+
     private func meter(_ x: Float, _ y: Float, _ w: Float, _ h: Float, _ frac: Float, _ c: V4) {
         rect(x, y, w, h, V4(0.03, 0.03, 0.04, 1))
         let fw = ((w - 2) * max(0, min(1, frac))).rounded()
@@ -107,6 +118,14 @@ final class UIBuilder {
         frame(x, y, w, h, fill: selected ? V4(0.18, 0.26, 0.36, 0.97) : panelHi, line: selected ? accent : border)
         if selected { rect(x + 3, y + 7, 3, 4, gold) }
         centered(s, x + w / 2, y + 4, selected ? V4(1, 1, 1, 1) : text)
+        hits.append((V4(x, y, w, h), index))
+    }
+
+    /// A taller button for touch screens: same look, room for a thumb.
+    private func bigButton(_ s: String, _ x: Float, _ y: Float, _ w: Float, _ h: Float, index: Int, selected: Bool) {
+        frame(x, y, w, h, fill: selected ? V4(0.18, 0.26, 0.36, 0.97) : panelHi, line: selected ? accent : border)
+        if selected { rect(x + 4, y + h / 2 - 2, 3, 4, gold) }
+        centered(s, x + w / 2, y + (h - 8) / 2, selected ? V4(1, 1, 1, 1) : text)
         hits.append((V4(x, y, w, h), index))
     }
 
@@ -185,17 +204,30 @@ final class UIBuilder {
 
     private func mainMenu(_ g: Game) {
         rect(0, 0, view.x, view.y, V4(0.02, 0.02, 0.05, 1))
-        // the illustration, scaled to cover the screen
-        let sc = max(view.x / Float(TitleArt.w), view.y / Float(TitleArt.h))
-        let ox = ((view.x - Float(TitleArt.w) * sc) / 2).rounded(), oy = ((view.y - Float(TitleArt.h) * sc) / 2).rounded()
-        sprite(art.title, ox, oy, scale: sc)
+        // iOS held upright: a tall backdrop, the station alone in the upper middle, everything centred
+        let upright = TouchInput.enabled && view.y > view.x
+        let sc: Float, ox: Float, oy: Float
+        if upright {
+            let bs = max(view.x / Float(TitleArt.tallW), view.y / Float(TitleArt.tallH))
+            sprite(art.titleTall, ((view.x - Float(TitleArt.tallW) * bs) / 2).rounded(), ((view.y - Float(TitleArt.tallH) * bs) / 2).rounded(), scale: bs)
+            // scene coordinates for the station layer: its hub centred, a little above the middle
+            sc = max(1, (min(view.x * 0.86 / Float(TitleArt.stationRect.w), view.y * 0.3 / Float(TitleArt.stationRect.h))).rounded(.down))
+            ox = (view.x / 2 - Float(TitleArt.hub.x) * sc).rounded()
+            oy = (view.y * 0.4 - Float(TitleArt.hub.y) * sc).rounded()
+        } else {
+            // the illustration, scaled to cover the screen
+            sc = max(view.x / Float(TitleArt.w), view.y / Float(TitleArt.h))
+            ox = ((view.x - Float(TitleArt.w) * sc) / 2).rounded(); oy = ((view.y - Float(TitleArt.h) * sc) / 2).rounded()
+            sprite(art.title, ox, oy, scale: sc)
+        }
         func at(_ x: Float, _ y: Float) -> V2 { V2(ox + x * sc, oy + y * sc) }
         let t = g.clock
         // twinkling stars
         for (k, s) in TitleArt.twinkles.enumerated() {
             let a = max(0, sin(t * (1.3 + Float(k % 5) * 0.4) + Float(k) * 2.1))
-            let p = at(Float(s.0), Float(s.1))
-            rect(p.x, p.y, sc, sc, V4(0.95, 0.95, 1, a * a * 0.9))
+            let p = upright ? V2((TitleArt.hash(k, 61) * view.x).rounded(), (TitleArt.hash(k, 62) * view.y * 0.6).rounded()) : at(Float(s.0), Float(s.1))
+            let ts: Float = upright ? 2 : sc
+            rect(p.x, p.y, ts, ts, V4(0.95, 0.95, 1, a * a * 0.9))
         }
         // The hunt, on a loop (the game in miniature):
         //   a fresh station drifts in, the wizard meteors into it, the damage spreads,
@@ -353,22 +385,41 @@ final class UIBuilder {
             }
         }
 
+        // phones and tablets have no Quit: the home gesture does that
+        let entries = ["Start the Mayhem", "Unlocks", "Journal", "Settings", "How to Play"] + (TouchInput.enabled ? [] : ["Quit"])
+        let done = g.progress.completed.count
+        if upright {
+            // logo over the top, the station behind the middle, big buttons under it, the record at the bottom
+            let logoW: Float = 210
+            let lx = ((view.x - logoW) / 2).rounded(), ly: Float = 36
+            titleLogo(lx, ly - 12, t)
+            centered("A wizard. A space station.", view.x / 2, ly + 104, dimText)
+            centered("A very bad day for the crew.", view.x / 2, ly + 116, dimText)
+            let bw = min(210, view.x - 60), bh: Float = 28
+            let bx = ((view.x - bw) / 2).rounded()
+            let by = max(ly + 140, (view.y * 0.6).rounded())
+            frame(bx - 6, by - 6, bw + 12, Float(entries.count) * bh + 6, fill: V4(0.03, 0.03, 0.06, 0.78), line: V4(0.3, 0.28, 0.4, 0.8))
+            for (i, s) in entries.enumerated() {
+                bigButton(s, bx, by + Float(i) * bh, bw, bh - 4, index: i, selected: g.selection == i)
+            }
+            rect(0, view.y - 32, view.x, 32, V4(0.01, 0.01, 0.03, 0.6))
+            centered("Stations destroyed: \(done)/\(Maps.all.count)    Runs: \(g.progress.runs)", view.x / 2, view.y - 27, dimText)
+            centered("Crew dealt with: \(g.progress.totalKills)", view.x / 2, view.y - 15, dimText)
+            return
+        }
         // logo, left-aligned over open space
         let lx = (view.x * 0.07).rounded()
-        let ly = (view.y * 0.12).rounded()
+        let ly = view.y < 340 ? 14 : (view.y * 0.12).rounded()
         titleLogo(lx, ly - 12, t)
         label("A wizard. A space station.", lx, ly + 104, dimText)
         label("A very bad day for the crew.", lx, ly + 116, dimText)
 
         let bw: Float = 150
         let by = ly + 138
-        // phones and tablets have no Quit: the home gesture does that
-        let entries = ["Start the Mayhem", "Unlocks", "Journal", "Settings", "How to Play"] + (TouchInput.enabled ? [] : ["Quit"])
         frame(lx - 6, by - 6, bw + 12, Float(entries.count) * 24 + 8, fill: V4(0.03, 0.03, 0.06, 0.72), line: V4(0.3, 0.28, 0.4, 0.8))
         for (i, s) in entries.enumerated() {
             button(s, lx, by + Float(i) * 24, bw, index: i, selected: g.selection == i)
         }
-        let done = g.progress.completed.count
         rect(0, view.y - 22, view.x, 22, V4(0.01, 0.01, 0.03, 0.6))
         centered("Stations destroyed: \(done)/\(Maps.all.count)    Runs: \(g.progress.runs)    Crew dealt with: \(g.progress.totalKills)",
                  view.x / 2, view.y - 16, dimText)
@@ -528,26 +579,33 @@ final class UIBuilder {
     private func wizardSelect(_ g: Game) {
         dimAll(0.72)
         let cx = (view.x / 2).rounded()
-        centered("CHOOSE YOUR WIZARD", cx, 12, gold, big: true, scale: 2)
-        // 5 x 3 portraits on the left, the selected wizard's details on the right
-        let cols = Game.wizardCols
-        let rows = (Campaign.wizards.count + cols - 1) / cols
-        // upright screens: portraits on top, details underneath
+        // upright screens: a scrolling list of full-size portraits on top, details underneath
         let tall = view.y > view.x
+        screenTitle("CHOOSE YOUR WIZARD", g)
+        let cols = tall ? max(3, min(5, Int((view.x - 19) / 96))) : 5
+        Game.wizardCols = cols
+        let rows = (Campaign.wizards.count + cols - 1) / cols
         let pw: Float = tall ? view.x - 24 : min(320, view.x * 0.38)
         let gridW = tall ? view.x - 24 : view.x - pw - 36
         let cw: Float = min(104, ((gridW - Float(cols - 1) * 5) / Float(cols)).rounded(.down))
         // boxes stay roughly portrait-shaped: never a tall thin pillar
-        let room: Float = tall ? view.y * 0.46 : view.y - 70
-        let ch: Float = min((cw * 1.15 + 22).rounded(), ((room) / Float(rows) - 5).rounded(.down))
+        let short = !tall && view.y < 340
+        let ch: Float = tall || short ? (cw * 1.1 + 22).rounded() : min((cw * 1.15 + 22).rounded(), ((view.y - 70) / Float(rows) - 5).rounded(.down))
         let gx = tall ? ((view.x - (Float(cols) * cw + Float(cols - 1) * 5)) / 2).rounded() : ((gridW - (Float(cols) * cw + Float(cols - 1) * 6)) / 2 + 12).rounded()
-        let gy: Float = 40
+        let top: Float = tall || short ? 34 : 40
+        let gridH = Float(rows) * (ch + 5) - 5
+        // the list's window: everything above the details panel (or, on a short screen, down to the footer)
+        let winB: Float = tall ? min(top + gridH, (view.y * 0.55).rounded()) : (short ? min(top + gridH, view.y - 26) : top + gridH)
+        let scroll = scrollWindow(g, contentH: gridH, windowH: winB - top, selRow: g.selection / cols, rowH: ch + 5)
+        let gy = top - scroll
         for (i, w) in Campaign.wizards.enumerated() {
             let x = gx + Float(i % cols) * (cw + 5), y = gy + Float(i / cols) * (ch + 5)
+            if y + ch < top || y > winB { continue }
             let sel = g.selection == i
             let unlocked = g.progress.wizardUnlocked(w)
             frame(x, y, cw, ch, fill: sel ? V4(0.13, 0.17, 0.23, 0.97) : panel, line: sel ? gold : border)
-            hits.append((V4(x, y, cw, ch), i))
+            let hy0 = max(y, top), hy1 = min(y + ch, winB)
+            if hy1 > hy0 { hits.append((V4(x, hy0, cw, hy1 - hy0), i)) }
             rect(x + 4, y + 4, cw - 8, ch - 26, V4(0.05, 0.05, 0.07, 1))
             let fr = sel ? [1, 0, 2, 0][Int(g.clock * 7) % 4] : 0
             let f = art.wizards[w.look][0][fr]
@@ -558,11 +616,11 @@ final class UIBuilder {
             if !unlocked { sprite(art.icons["lock"]!, (x + cw / 2 - 8).rounded(), y + (ch - 22) / 2 - 8) }
             centered(unlocked ? w.short : "???", x + cw / 2, y + ch - 17, sel ? gold : (unlocked ? text : dimText))
         }
+        if tall || short { scrollMasks(g, top: top, bottom: winB, title: "CHOOSE YOUR WIZARD", more: scroll < g.menuScrollMax, x0: tall ? 0 : gx - 4, x1: tall ? view.x : gx + Float(cols) * (cw + 5) + 4) }
         // details
         let w = Campaign.wizards[min(g.selection, Campaign.wizards.count - 1)]
-        let gridH = Float(rows) * (ch + 5) - 5
-        let px = tall ? 12 : view.x - pw - 12, py: Float = tall ? 40 + gridH + 8 : 40
-        let ph = tall ? view.y - 26 - py : max(gridH, 200)
+        let px = tall ? 12 : view.x - pw - 12, py: Float = tall ? winB + 6 : top
+        let ph = tall ? view.y - 26 - py : (short ? winB - top : max(gridH, 200))
         frame(px, py, pw, ph, fill: panel, line: border)
         var yy = py + 8
         let unlocked = g.progress.wizardUnlocked(w)
@@ -581,15 +639,50 @@ final class UIBuilder {
             }
             yy = paragraph(w.perk, px + 10, yy, pw - 20, green) + 6
             yy = paragraph("\(w.rerolls) rerolls, \(w.bans) \(w.bans == 1 ? "ban" : "bans") per run", px + 10, yy - 4, pw - 20, V4(0.45, 0.75, 1, 1)) + 6
-            yy = paragraph(w.blurb, px + 10, yy, pw - 20, text) + 6
-            paragraph(w.startWeapon.flavor, px + 10, yy, pw - 20, dimText)
+            // only what fits in the panel: the flavor line goes first when it's tight
+            let maxY = py + ph - 4
+            yy = paragraphFit(w.blurb, px + 10, yy, pw - 20, text, maxY: maxY) + 6
+            _ = paragraphFit(w.startWeapon.flavor, px + 10, yy, pw - 20, dimText, maxY: maxY)
         } else if let u = Unlocks.def(.wizard(w.id)) {
             label("TO UNLOCK", px + 10, yy, accent); yy += lineH + 2
             yy = paragraph(u.how, px + 10, yy, pw - 20, text) + 4
             let (have, need) = g.progress.progress(u)
             if u.stat != nil { label("\(have) / \(need)", px + 10, yy, dimText) }
         }
-        centered(tall ? "Tap to choose, tap again to go" : "Arrows / click to choose   Enter to confirm   Esc to go back", cx, view.y - 16, dimText)
+        centered(tall ? "Tap a wizard, tap again to pick" : "Arrows / click to choose   Enter to confirm   Esc to go back", cx, view.y - 16, dimText)
+    }
+
+    /// A screen's title: big, or smaller when it would run into the Back button.
+    private func screenTitle(_ s: String, _ g: Game) {
+        let cx = (view.x / 2).rounded()
+        let sc: Float = width(s, big: true, scale: 2) <= view.x - 150 ? 2 : 1
+        centered(s, cx, sc == 2 ? 12 : 12, gold, big: true, scale: sc)
+    }
+
+    /// How far a card list is scrolled: clamps the drag, and follows the selection when it moves by keys or taps.
+    private var lastScrollSel = -1
+    private func scrollWindow(_ g: Game, contentH: Float, windowH: Float, selRow: Int, rowH: Float) -> Float {
+        g.menuScrollMax = max(0, contentH - windowH)
+        if g.selection != lastScrollSel {
+            lastScrollSel = g.selection
+            let rTop = Float(selRow) * rowH, rBot = rTop + rowH - 5
+            if rTop < g.menuScroll { g.menuScroll = rTop }
+            if rBot > g.menuScroll + windowH { g.menuScroll = rBot - windowH }
+        }
+        g.menuScroll = max(0, min(g.menuScrollMax, g.menuScroll))
+        return g.menuScroll.rounded()
+    }
+
+    /// Covers cards scrolled out of the list's window, redraws the title over them, and hints at more below.
+    private func scrollMasks(_ g: Game, top: Float, bottom: Float, title: String, more: Bool, x0: Float = 0, x1: Float? = nil) {
+        let bg = V4(0.02, 0.02, 0.04, 1)
+        let x1 = x1 ?? view.x
+        rect(0, 0, view.x, top - 2, bg)
+        rect(x0, bottom + 1, x1 - x0, view.y - bottom - 1, bg)
+        screenTitle(title, g)
+        let mid = ((x0 + x1) / 2).rounded()
+        if g.menuScroll > 0.5 { centered("^", mid, top - 9, gold) }
+        if more { centered("v", mid, bottom - 7, gold) }
     }
 
     // MARK: Unlocks
@@ -600,7 +693,7 @@ final class UIBuilder {
         centered("UNLOCKS", cx, 12, gold, big: true, scale: 2)
         let all = Unlocks.all
         let got = all.filter { g.progress.isUnlocked($0.item) }.count
-        let tall = view.y > view.x
+        let tall = view.y > view.x || view.x < 700
         centered(tall ? "\(got) / \(all.count) unlocked" : "\(got) / \(all.count) unlocked   (starting kit: \(WeaponID.base.filter { Unlocks.def(.weapon($0)) == nil }.count) spells, \(PassiveID.allCases.filter { Unlocks.def(.passive($0)) == nil }.count) perks and Aldric)", cx, 36, dimText)
         let w: Float = min(620, view.x - (tall ? 16 : 30)), x = ((view.x - w) / 2).rounded()
         let top: Float = 52, rowH: Float = tall ? 30 : 20
@@ -652,25 +745,36 @@ final class UIBuilder {
         dimAll(0.75)
         let cx = (view.x / 2).rounded()
         let n = Maps.all.count
-        let cols = Game.stationCols, rowsN = (n + cols - 1) / cols
+        // upright phones: two (or three) cards a row, full size, in a list that scrolls
+        let narrow = view.y > view.x && view.x < 560
+        let short = !narrow && view.y < 340             // phones on their side: grid left, details right, both scroll-free of each other
+        let cols = narrow ? (view.x < 420 ? 2 : 3) : (short ? 3 : 5)
+        Game.stationCols = cols
+        let rowsN = (n + cols - 1) / cols
         let gap: Float = 6
-        let cw: Float = min(150, ((view.x - 20 - Float(cols - 1) * gap) / Float(cols)).rounded(.down))
+        let gridAreaW = short ? (view.x * 0.56).rounded() : view.x
+        let cw: Float = min(150, ((gridAreaW - 20 - Float(cols - 1) * gap) / Float(cols)).rounded(.down))
         let ch: Float = rowsN > 1 ? 106 : 118
         let total = Float(cols) * cw + Float(cols - 1) * gap
         let gridH = Float(rowsN) * ch + Float(rowsN - 1) * gap
-        let x0 = ((view.x - total) / 2).rounded()
-        let ph: Float = 132
-        let y0: Float = max(38, ((view.y - 50 - gridH - 8 - ph) / 2 + 18).rounded())
-        centered("CHOOSE A STATION", cx, max(8, (y0 - 30).rounded()), gold, big: true, scale: 2)
+        let x0 = ((gridAreaW - total) / 2).rounded()
+        let ph: Float = narrow || short ? 0 : 132
+        let top: Float = narrow || short ? 34 : max(38, ((view.y - 50 - gridH - 8 - 132) / 2 + 18).rounded())
+        let winB: Float = narrow ? min(top + gridH, (view.y * 0.5).rounded()) : (short ? min(top + gridH, view.y - 8) : top + gridH)
+        let scroll = narrow || short ? scrollWindow(g, contentH: gridH, windowH: winB - top, selRow: min(g.selection, n - 1) / cols, rowH: ch + gap) : 0
+        let y0 = top - scroll
+        if !narrow { centered("CHOOSE A STATION", cx, max(8, (top - 30).rounded()), gold, big: true, scale: 2) }
         let selIdx = min(g.selection, n - 1)
         for (i, s) in Maps.all.enumerated() {
             let x = x0 + Float(i % cols) * (cw + gap)
             let y0 = y0 + Float(i / cols) * (ch + gap)
+            if y0 + ch < top || y0 > winB { continue }
             let sel = g.selection == i
             let unlocked = g.progress.stationUnlocked(i)
             let done = g.progress.completed.contains(i)
             frame(x, y0, cw, ch, fill: sel ? V4(0.13, 0.17, 0.23, 0.97) : panel, line: sel ? gold : border)
-            hits.append((V4(x, y0, cw, ch), i))
+            let hy0 = max(y0, top), hy1 = min(y0 + ch, winB)
+            if hy1 > hy0 { hits.append((V4(x, hy0, cw, hy1 - hy0), i)) }
             if g.progress.zombieMode && unlocked {
                 let zok = g.progress.zombiesUnlocked(i)
                 frame(x + 1, y0 + 1, cw - 2, ch - 2, fill: V4(0, 0, 0, 0), line: zok ? V4(0.5, 0.95, 0.4, sel ? 1 : 0.5) : V4(0.5, 0.2, 0.2, 0.6))
@@ -696,6 +800,16 @@ final class UIBuilder {
             for k in 0..<s.difficulty { sprite(art.icons["star"]!, stx + Float(k) * step, sy, scale: 0.65, tint: unlocked ? gold : V4(0.45, 0.4, 0.3, 1)) }
         }
 
+        if narrow {
+            scrollMasks(g, top: top, bottom: winB, title: "CHOOSE A STATION", more: scroll < g.menuScrollMax)
+            stationDetailsNarrow(g, selIdx, x: 8, w: view.x - 16, y: winB + 6)
+            return
+        }
+        if short {
+            scrollMasks(g, top: top, bottom: winB, title: "CHOOSE A STATION", more: scroll < g.menuScrollMax, x0: 0, x1: gridAreaW)
+            stationDetailsNarrow(g, selIdx, x: gridAreaW, w: view.x - gridAreaW - 8, y: top)
+            return
+        }
         // details for the highlighted station
         let s = Maps.all[selIdx]
         let unlocked = g.progress.stationUnlocked(selIdx)
@@ -754,6 +868,47 @@ final class UIBuilder {
         let zl = anyZ ? "ZOMBIES MODE: \(g.progress.zombieMode ? "ON" : "OFF")" : "ZOMBIES MODE: LOCKED"
         button(zl, cx - zw / 2, view.y - 44, zw, index: n, selected: g.selection == n)
         centered("Enter: teleport aboard    Esc: back", cx, view.y - 18, dimText)
+    }
+
+    /// Upright phones: the highlighted station's details as a column, the Zombies toggle and a hint under it.
+    private func stationDetailsNarrow(_ g: Game, _ i: Int, x px: Float, w pw: Float, y py: Float) {
+        let s = Maps.all[i]
+        let unlocked = g.progress.stationUnlocked(i)
+        let zy = view.y - 52
+        let ph = zy - 8 - py
+        frame(px, py, pw, ph, fill: V4(0.05, 0.06, 0.08, 0.95), line: border)
+        rect(px + 1, py + 1, pw - 2, 16, V4(0.14, 0.2, 0.28, 1))
+        label(fit(s.name.uppercased(), pw - 16), px + 8, py + 4, gold)
+        var yy = py + 22
+        label(fit(s.company.uppercased(), pw - 16), px + 8, yy, dimText); yy += lineH + 2
+        if unlocked {
+            for l in wrap("\"\(s.motto)\"", pw - 16).prefix(2) { label(l, px + 8, yy, dimText); yy += lineH }
+            yy += 4
+            let escapes = g.progress.completed.contains(i)
+            let best = g.progress.bestTimes[i].map { String(format: "%d:%02d", Int($0) / 60, Int($0) % 60) }
+            label(escapes ? "Escaped" + (best.map { "  best \($0)" } ?? "") : "Not escaped yet", px + 8, yy, escapes ? green : dimText)
+            if g.progress.zombieWins.contains(i) { let z = "Survived the zombies"; label(z, px + pw - 8 - width(z), yy, V4(0.6, 1, 0.5, 1)) }
+            yy += lineH + 4
+            for (k, f) in s.floors.enumerated() where yy + 2 * lineH <= py + ph - 4 {
+                let reached = g.progress.journal[JournalRef.deck(i, k).key] != nil
+                let beat = (g.progress.journal[JournalRef.role(f.boss).key] ?? 0) > 0
+                rect(px + 8, yy - 2, pw - 16, 1, f.dept.color * V4(1, 1, 1, 0.5))
+                if beat { sprite(art.icons["check"]!, px + 6, yy - 1, scale: 0.75) }
+                else if !reached { sprite(art.icons["lock"]!, px + 6, yy - 1, scale: 0.75, tint: V4(0.6, 0.6, 0.65, 1)) }
+                label(fit("DECK \(k + 1)  \(f.name)", pw - 34), px + 22, yy + 1, f.dept.color)
+                label(fit("Boss: \(f.boss.title)", pw - 34), px + 22, yy + 1 + lineH, text)
+                yy += 2 * lineH + 5
+            }
+        } else {
+            paragraph("Locked. Escape \(Maps.all[max(0, i - 1)].name) to get the coordinates.", px + 8, yy, pw - 16, dimText)
+        }
+        let n = Maps.all.count
+        let anyZ = Maps.all.contains { g.progress.zombiesUnlocked($0.id) }
+        let zw = min(220, pw - 20)
+        let zl = anyZ ? "ZOMBIES MODE: \(g.progress.zombieMode ? "ON" : "OFF")" : "ZOMBIES MODE: LOCKED"
+        let mx = px + pw / 2
+        bigButton(zl, (mx - zw / 2).rounded(), zy, zw, 24, index: n, selected: g.selection == n)
+        centered(TouchInput.enabled ? "Tap a station, tap again to board" : "Enter: teleport aboard   Esc: back", mx, view.y - 18, dimText)
     }
 
     private var minimapCache: [Int: [(Int, Int, Int)]] = [:]
@@ -950,9 +1105,11 @@ final class UIBuilder {
         }
 
         // Objectives
-        let ow: Float = 190
+        let mmW = Float(Generator.cols) * 19 + 4 + 8
+        let narrowHUD = view.x < 360
+        let ow: Float = narrowHUD ? view.x - mmW - 16 : 190
         let ox = view.x - ow - 8
-        var oy: Float = 8
+        var oy: Float = narrowHUD ? 50 : 8
         var rows = 1
         for o in g.objectives {
             var s = o.def.text
@@ -1239,37 +1396,57 @@ final class UIBuilder {
         }
         // header
         let hy = max(10, (view.y * 0.03).rounded())
-        centered("LEVEL UP", cx, hy, gold, big: true, scale: 2)
-        let sub = g.banMode ? "BAN A CARD: it won't come up again this run" : "Level \(g.level)  -  choose one"
-        rect(cx - 120, hy + 28, 240, 1, V4(0.9, 0.75, 0.4, 0.5))
-        rect(cx - 2, hy + 26, 5, 5, gold)
-        centered(sub, cx, hy + 34, g.banMode ? red : dimText)
+        func header() {
+            centered("LEVEL UP", cx, hy, gold, big: true, scale: 2)
+            let sub = g.banMode ? "BAN A CARD: it won't come up again this run" : "Level \(g.level)  -  choose one"
+            rect(cx - 120, hy + 28, 240, 1, V4(0.9, 0.75, 0.4, 0.5))
+            rect(cx - 2, hy + 26, 5, 5, gold)
+            centered(sub, cx, hy + 34, g.banMode ? red : dimText)
+        }
+        header()
 
         // the choices, one row each, top to bottom
         let n = g.options.count
         let gap: Float = 6
         let rw: Float = min(view.x - 20, 700)
         let x = (cx - rw / 2).rounded()
-        let side: Float = 150                         // right column: tag, pips, evolves, key
+        // narrow screens: no side column, the tag and pips sit under the name
+        let thin = rw < 420
+        let side: Float = thin ? -6 : 150                         // right column: tag, pips, evolves, key
         let tx = x + 62, inner = rw - 62 - side - 12
         let cards = g.options.map { card(g, $0) }
         let y0: Float = hy + 50
         let listBottom = view.y - 52
         func height(_ c: Card, flavor: Bool) -> Float {
-            var h: Float = 7 + 15
+            var h: Float = 7 + 15 + (thin ? 16 : 0) + (thin && !c.hintIcons.isEmpty ? 24 : 0)
             h += Float(wrap(c.body, inner).count) * lineH
             if flavor && !c.flavor.isEmpty { h += Float(wrap(c.flavor, inner).count) * lineH + 2 }
-            let right: Float = 7 + 16 + (c.pips > 0 ? 10 : 0) + (c.hintIcons.isEmpty ? 0 : 24) + 4
+            let right: Float = thin ? 0 : 7 + 16 + (c.pips > 0 ? 10 : 0) + (c.hintIcons.isEmpty ? 0 : 24) + 4
             return max(58, h + 8, right)
         }
         // flavor lines only where there's room: everywhere if it fits, else on the highlighted row
         let full = cards.map { height($0, flavor: true) }
         let fits = full.reduce(0, +) + Float(n - 1) * gap <= listBottom - y0
         let heights = cards.enumerated().map { (i, c) in fits || g.selection == i ? full[i] : height(c, flavor: false) }
-        var y = y0
+        // still taller than the screen (phones): the list scrolls instead of squashing
+        let total = heights.reduce(0, +) + Float(n - 1) * gap, avail = listBottom - y0
+        var scroll: Float = 0
+        if total > avail {
+            g.menuScrollMax = total - avail
+            if g.selection != lastScrollSel, heights.indices.contains(g.selection) {
+                lastScrollSel = g.selection
+                let top = heights.prefix(g.selection).reduce(0, +) + Float(g.selection) * gap
+                if top < g.menuScroll { g.menuScroll = top }
+                if top + heights[g.selection] > g.menuScroll + avail { g.menuScroll = top + heights[g.selection] - avail }
+            }
+            g.menuScroll = max(0, min(g.menuScrollMax, g.menuScroll))
+            scroll = g.menuScroll.rounded()
+        } else { g.menuScrollMax = 0; g.menuScroll = 0 }
+        var y = y0 - scroll
         for (i, c) in cards.enumerated() {
             let sel = g.selection == i
             let rh = heights[i]
+            if y + rh < y0 - 4 || y > listBottom { y += rh + gap; continue }
             let appear = min(1, max(0, (g.phaseTime - Float(i) * 0.05) / 0.18))
             let rx = (x - (1 - appear) * 24 + (sel ? 4 : 0)).rounded()
             let dimmed = V4(1, 1, 1, appear)
@@ -1277,7 +1454,8 @@ final class UIBuilder {
             frame(rx, y, rw, rh, fill: sel ? V4(0.1, 0.12, 0.17, 0.98) : V4(0.06, 0.07, 0.1, 0.96), line: g.banMode ? (sel ? red : red * V4(0.6, 0.6, 0.6, 1)) : (sel ? gold : border))
             rect(rx + 1, y + 1, 3, rh - 2, c.col * V4(0.8, 0.8, 0.8, 1))
             rect(rx + 4, y + 1, 54, rh - 2, c.col * V4(0.12, 0.12, 0.12, 0.8))
-            hits.append((V4(rx, y, rw, rh), i))
+            let hy0 = max(y, y0 - 2), hy1 = min(y + rh, listBottom)
+            if hy1 > hy0 { hits.append((V4(rx, hy0, rw, hy1 - hy0), i)) }
             // icon socket
             let ix = rx + 9, iy = (y + (rh - 44) / 2).rounded()
             frame(ix, iy, 44, 44, fill: V4(0.03, 0.03, 0.05, 1), line: c.col * V4(1, 1, 1, sel ? 1 : 0.6))
@@ -1287,19 +1465,20 @@ final class UIBuilder {
             // name, what it does, the joke
             let tx = tx - x + rx
             label(c.title, tx, y + 6, c.col, big: true)
-            var yy = paragraph(c.body, tx, y + 7 + 15, inner, text)
+            var yy = paragraph(c.body, tx, y + 7 + 15 + (thin ? 16 : 0), inner, text)
             if heights[i] == full[i] && !c.flavor.isEmpty { yy = paragraph(c.flavor, tx, yy + 2, inner, dimText) }
-            // right column
-            let sx = rx + rw - side - 6
-            rect(sx - 6, y + 6, 1, rh - 12, border)
-            var ry = y + 7
+            // right column (or, when narrow, a row under the name)
+            let sx = thin ? tx : rx + rw - side - 6
+            if !thin { rect(sx - 6, y + 6, 1, rh - 12, border) }
+            var ry = thin ? y + 7 + 15 : y + 7
             let tw = width(c.tag) + 10
             let chip = c.tag == "EVOLVES!" ? gold : (c.tag == "BONUS" ? V4(0.5, 0.45, 0.7, 1) : c.col * V4(0.55, 0.55, 0.55, 1))
             rect(sx, ry - 1, tw, lineH + 2, chip * V4(1, 1, 1, 0.45))
             label(c.tag, sx + 5, ry, c.tag == "EVOLVES!" ? V4(1, 1, 1, 1) : gold)
-            ry += 16
+            ry += thin ? 0 : 16
             if c.pips > 0 {
                 let pw: Float = 8, pg: Float = 2
+                let pipX = thin ? sx + tw + 6 : sx, pipY = thin ? ry + 3 : ry
                 for k in 0..<c.pips {
                     let improved = c.improvedAt > 0 && k >= c.improvedAt - 1
                     let on = k < c.pipFrom
@@ -1307,10 +1486,11 @@ final class UIBuilder {
                     let base = improved ? gold : c.col
                     var col = on ? base : V4(0.16, 0.16, 0.2, 1)
                     if buying { col = base * V4(1, 1, 1, 0.55 + 0.45 * sin(t * 8)) }
-                    rect(sx + Float(k) * (pw + pg), ry, pw, 5, col)
+                    rect(pipX + Float(k) * (pw + pg), pipY, pw, 5, col)
                 }
-                ry += 10
+                ry += thin ? 0 : 10
             }
+            if thin { ry = yy + 2 }
             if !c.hintIcons.isEmpty {
                 label(c.hintLabel, sx, ry + 5, dimText)
                 var hx = sx + width(c.hintLabel) + 6
@@ -1334,11 +1514,21 @@ final class UIBuilder {
             label(hint, rx + rw - 8 - width(hint), y + 7, g.banMode ? red : (sel ? gold : dimText))
             y += rh + gap
         }
-        let ch = y - gap - y0
+        let ch = min(y - gap, listBottom) - y0
+        if total > avail {
+            // cover rows scrolled past the header or under the buttons, and hint which way there's more
+            let veil = V4(0.012, 0.012, 0.024, 0.97)
+            rect(0, 0, view.x, y0 - 3, veil)
+            rect(0, listBottom + 1, view.x, view.y - listBottom - 1, veil)
+            header()
+            if scroll > 0.5 { centered("^", cx, y0 - 10, gold) }
+            if scroll < g.menuScrollMax - 0.5 { centered("v", cx, listBottom - 8, gold) }
+        }
 
         // reroll / ban / skip
         let by = min(view.y - 36, y0 + ch + 10).rounded()
-        let bw: Float = 120, bg: Float = 10
+        let bg: Float = view.x < 420 ? 6 : 10
+        let bw: Float = min(120, ((view.x - 16 - 2 * bg) / 3).rounded(.down))
         let bx0 = (cx - (3 * bw + 2 * bg) / 2).rounded()
         let acts: [(String, String, Int, Bool, V4)] = [
             ("REROLL", "\(g.rerolls) left", 200, g.rerolls > 0, V4(0.45, 0.75, 1, 1)),

@@ -27,6 +27,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     static let framesInFlight = 3
     static let targetHeight: Float = 400
     static let targetWidthPortrait: Float = 390
+    /// Touch devices: how many virtual pixels across the screen's short side (nil on the Mac).
+    nonisolated(unsafe) static var shortSide: Float? = nil
     /// Set by the icon export to pin the pixel size.
     nonisolated(unsafe) static var forcedScale: Int? = nil
 
@@ -203,10 +205,14 @@ final class Renderer: NSObject, MTKViewDelegate {
     private func encodeFrame(_ cb: MTLCommandBuffer, target: MTLTexture, width: Int, height: Int) {
         // Integer upscale factor so every virtual pixel is a crisp square.
         // landscape: ~400 virtual pixels tall; portrait (phones held upright): ~390 wide
-        let s = Renderer.forcedScale ?? max(1, Int((height > width ? Float(width) / Renderer.targetWidthPortrait : Float(height) / Renderer.targetHeight).rounded()))
-        let vw = max(64, width / s), vh = max(64, height / s)
-        scale = Float(s)
-        offset = V2(Float(width - vw * s) / 2, Float(height - vh * s) / 2)
+        // Phones and tablets: size by the short side instead (held close, small screen), any zoom, nearest-filtered.
+        let s: Float
+        if let f = Renderer.forcedScale { s = Float(f) }
+        else if let short = Renderer.shortSide { s = max(1, Float(min(width, height)) / short) }
+        else { s = Float(max(1, Int((height > width ? Float(width) / Renderer.targetWidthPortrait : Float(height) / Renderer.targetHeight).rounded()))) }
+        let vw = max(64, Int(Float(width) / s)), vh = max(64, Int(Float(height) / s))
+        scale = s
+        offset = V2(((Float(width) - Float(vw) * s) / 2).rounded(.down), ((Float(height) - Float(vh) * s) / 2).rounded(.down))
         virtualSize = V2(Float(vw), Float(vh))
         if sceneTex?.width != vw || sceneTex?.height != vh {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: vw, height: vh, mipmapped: false)
@@ -294,7 +300,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         fp.colorAttachments[0].storeAction = .store
         if let enc = cb.makeRenderCommandEncoder(descriptor: fp) {
             enc.setViewport(MTLViewport(originX: Double(offset.x), originY: Double(offset.y),
-                                        width: Double(vw * s), height: Double(vh * s), znear: 0, zfar: 1))
+                                        width: Double(Float(vw) * s), height: Double(Float(vh) * s), znear: 0, zfar: 1))
             enc.setRenderPipelineState(upscalePipe)
             enc.setFragmentTexture(sceneT, index: 0)
             enc.setFragmentBytes(&u, length: uSize, index: 0)

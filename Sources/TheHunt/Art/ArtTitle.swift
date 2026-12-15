@@ -32,7 +32,14 @@ enum TitleArt {
     /// Twinkling star positions for the animated layer.
     static let twinkles: [(Int, Int)] = (0..<46).map { k in (Int(hash(k, 7) * 318) + 1, Int(hash(k, 9) * 120) + 1) }
 
-    static func scene() -> PixelCanvas {
+    static func scene() -> PixelCanvas { sky(w, h, moon: (172, 30, 10), planet: (64, 236, 128)) }
+
+    /// Phones held upright: a tall backdrop with no station (it's drawn on its own, higher up),
+    /// the gas giant low in the bottom-left corner and the moon up top.
+    static let tallW = 150, tallH = 290
+    static func sceneTall() -> PixelCanvas { sky(tallW, tallH, moon: (122, 24, 7), planet: (14, 318, 112)) }
+
+    static func sky(_ w: Int, _ h: Int, moon m: (Int, Int, Int), planet p: (Int, Int, Int)) -> PixelCanvas {
         let c = PixelCanvas(w, h)
         // --- sky: deep navy to a dusty violet horizon, with soft nebula banks (no neon: low saturation)
         let top = C8(0x07080F), bottom = C8(0x161226)
@@ -61,8 +68,8 @@ enum TitleArt {
                 for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2)] { c.set(x + dx, y + dy, tint.alpha(45)) }
             }
         }
-        moon(c, 172, 30, 10)
-        planet(c, 64, 236, 128)
+        moon(c, m.0, m.1, m.2)
+        planet(c, p.0, p.1, p.2)
         return c
     }
 
@@ -101,7 +108,10 @@ enum TitleArt {
     static func planet(_ c: PixelCanvas, _ cx: Int, _ cy: Int, _ r: Int) {
         let rf = Float(r)
         let bands = [C8(0xC89A62), C8(0xA86A44), C8(0xE2CCA0), C8(0x8A5636), C8(0xD8B07A), C8(0x9A7254), C8(0xE8D6B0)]
-        for y in max(0, cy - r)..<min(h, cy + r) { for x in max(0, cx - r)..<min(w, cx + r) {
+        // the canvas's own size: the tall backdrop is narrower and taller than the scene
+        let y0 = max(0, cy - r), y1 = min(c.h, cy + r), x0 = max(0, cx - r), x1 = min(c.w, cx + r)
+        guard y0 < y1 && x0 < x1 else { return }
+        for y in y0..<y1 { for x in x0..<x1 {
             let dx = Float(x - cx), dy = Float(y - cy)
             let d2 = dx * dx + dy * dy
             guard d2 <= rf * rf else { continue }
