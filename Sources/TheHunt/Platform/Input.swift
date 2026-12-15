@@ -1,12 +1,15 @@
+#if os(macOS)
 import AppKit
+#endif
 import GameController
 
-/// Keyboard state fed by an NSEvent local monitor.
+/// Keyboard state fed by an NSEvent local monitor (Mac only; on iOS it stays empty).
 final class Keyboard {
     static let shared = Keyboard()
     private(set) var down = Set<UInt16>()
     private var pressed: [UInt16] = []
 
+    #if os(macOS)
     func handle(_ e: NSEvent) {
         switch e.type {
         case .keyDown:
@@ -24,6 +27,7 @@ final class Keyboard {
         if shift && !down.contains(Key.shiftL) { pressed.append(Key.shiftL); down.insert(Key.shiftL) }
         if !shift { down.remove(Key.shiftL) }
     }
+    #endif
 
     func reset() { down.removeAll(); pressed.removeAll() }
 
@@ -113,8 +117,71 @@ final class InputCollector {
         f.move = mv
         if kb.down.contains(Key.space) || kb.down.contains(Key.enter) { f.hold = true }
         if let pad = (GCController.current ?? GCController.controllers().first)?.extendedGamepad, pad.buttonA.isPressed { f.hold = true }
+        // on-screen touch controls (iOS): the floating stick and blink taps
+        mv += TouchInput.move
+        if TouchInput.blink { f.blink = true; TouchInput.blink = false }
+        if TouchInput.confirm { f.confirm = true; TouchInput.confirm = false }
+        if TouchInput.left { f.left = true; TouchInput.left = false }
+        if TouchInput.right { f.right = true; TouchInput.right = false }
         MainActor.assumeIsolated { Pointer.shared.drain(into: &f) }
         if f.mouseDown { f.hold = true }
         return f
+    }
+}
+
+/// Latest mouse state, drained once per frame by the input collector.
+@MainActor
+final class Pointer {
+    static let shared = Pointer()
+    nonisolated(unsafe) static var down = false
+    private(set) var pos: V2? = nil
+    private var moved = false
+    private var clicked = false
+    var scroll: Float = 0
+    private var dragY: Float = 0
+
+    func update(_ p: V2, moved m: Bool, clicked c: Bool) {
+        // dragging with the button held (or a finger down) scrolls lists like a phone
+        if Pointer.down && !c, let old = pos { dragY += p.y - old.y }
+        pos = p
+        moved = moved || m
+        clicked = clicked || c
+    }
+
+    func drain(into f: inout FrameInput) {
+        f.mouse = pos
+        f.mouseMoved = moved
+        f.click = clicked
+        f.mouseDown = Pointer.down
+        f.scroll = scroll; scroll = 0
+        f.dragY = dragY; dragY = 0
+        moved = false
+        clicked = false
+    }
+}
+
+/// Touch controls (iOS). The floating stick lives in virtual pixels so the UI can draw it.
+enum TouchInput {
+    #if os(iOS)
+    static let enabled = true
+    #else
+    static let enabled = false
+    #endif
+    static let stickRadius: Float = 34
+    nonisolated(unsafe) static var origin: V2? = nil     // where the thumb first touched
+    nonisolated(unsafe) static var thumb: V2? = nil      // where it is now
+    nonisolated(unsafe) static var blink = false
+    nonisolated(unsafe) static var confirm = false
+    nonisolated(unsafe) static var left = false
+    nonisolated(unsafe) static var right = false
+
+    /// Stick direction, game axes (y up), length 0...1.
+    static var move: V2 {
+        guard let o = origin, let t = thumb else { return .zero }
+        var d = t - o
+        d.y = -d.y
+        let l = d.length
+        if l < 4 { return .zero }
+        return d / max(l, stickRadius)
     }
 }

@@ -60,7 +60,8 @@ enum Snapshot {
             print("sheet -> \(out)")
             return
         }
-        if args.contains("--icon") {
+        if args.contains("--icon") || args.contains("--iosicon") {
+            let square = args.contains("--iosicon")       // iOS rounds the corners itself: full bleed, no alpha
             // the app icon: 1024 px, 4 px per pixel, cut to a rounded square with transparent corners
             game.iconMode = true
             Renderer.forcedScale = 4
@@ -74,8 +75,8 @@ enum Snapshot {
                 return dx * dx + dy * dy <= Float(rad * rad)
             }
             for vy in 0..<v { for vx in 0..<v {
-                let ins = inside(vx, vy)
-                let edge = ins && (!inside(vx - 1, vy) || !inside(vx + 1, vy) || !inside(vx, vy - 1) || !inside(vx, vy + 1))
+                let ins = square || inside(vx, vy)
+                let edge = !square && ins && (!inside(vx - 1, vy) || !inside(vx + 1, vy) || !inside(vx, vy - 1) || !inside(vx, vy + 1))
                 for yy in 0..<4 { for xx in 0..<4 {
                     let k = ((vy * 4 + yy) * n + vx * 4 + xx) * 4
                     if !ins { px[k] = 0; px[k + 1] = 0; px[k + 2] = 0; px[k + 3] = 0 }

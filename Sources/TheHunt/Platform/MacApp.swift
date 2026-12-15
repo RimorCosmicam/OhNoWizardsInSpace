@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import MetalKit
 import SwiftUI
@@ -145,33 +146,4 @@ struct MetalView: NSViewRepresentable {
     func updateNSView(_ nsView: MTKView, context: Context) {}
 }
 
-/// Latest mouse state, drained once per frame by the input collector.
-@MainActor
-final class Pointer {
-    static let shared = Pointer()
-    nonisolated(unsafe) static var down = false
-    private(set) var pos: V2? = nil
-    private var moved = false
-    private var clicked = false
-    var scroll: Float = 0
-    private var dragY: Float = 0
-
-    func update(_ p: V2, moved m: Bool, clicked c: Bool) {
-        // dragging with the button held (or a finger down) scrolls lists like a phone
-        if Pointer.down && !c, let old = pos { dragY += p.y - old.y }
-        pos = p
-        moved = moved || m
-        clicked = clicked || c
-    }
-
-    func drain(into f: inout FrameInput) {
-        f.mouse = pos
-        f.mouseMoved = moved
-        f.click = clicked
-        f.mouseDown = Pointer.down
-        f.scroll = scroll; scroll = 0
-        f.dragY = dragY; dragY = 0
-        moved = false
-        clicked = false
-    }
-}
+#endif

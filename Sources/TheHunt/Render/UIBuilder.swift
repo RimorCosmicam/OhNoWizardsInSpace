@@ -148,6 +148,37 @@ final class UIBuilder {
             hits.removeAll(keepingCapacity: true)
             settingsPanel(g)
         }
+        // a Back button on the menu screens that otherwise only had Esc
+        if !g.settingsOpen && g.phase == .menu && [.wizards, .stations, .unlocks, .journal].contains(g.screen) {
+            let hot = mouse.map { $0.x >= 6 && $0.x < 64 && $0.y >= 6 && $0.y < 26 } ?? false
+            frame(6, 6, 58, 20, fill: hot ? V4(0.14, 0.17, 0.24, 0.95) : V4(0.06, 0.07, 0.1, 0.92), line: hot ? gold : border)
+            centered("< Back", 35, 11, hot ? gold : text)
+            hits.append((V4(2, 2, 66, 28), 900))
+        }
+        if TouchInput.enabled && !g.settingsOpen { touchControls(g) }
+    }
+
+    /// iOS: a pause button in play, and the stick.
+    private func touchControls(_ g: Game) {
+        if g.phase == .playing {
+            // pause, in the bottom-right corner: two little bars
+            let px = view.x - 32, py = view.y - 32
+            frame(px, py, 26, 26, fill: V4(0.06, 0.07, 0.1, 0.85), line: border)
+            rect(px + 8, py + 7, 3, 12, text); rect(px + 15, py + 7, 3, 12, text)
+            hits.append((V4(px - 4, py - 4, 34, 34), 901))
+            // the floating stick: a ring of pixels and a thumb nub
+            if let o = TouchInput.origin, let t = TouchInput.thumb {
+                let r = TouchInput.stickRadius
+                for k in 0..<32 {
+                    let a = Float(k) / 32 * 2 * Float.pi
+                    rect((o.x + cos(a) * r).rounded() - 1, (o.y + sin(a) * r).rounded() - 1, 2, 2, V4(0.85, 0.8, 1, 0.45))
+                }
+                var d = t - o
+                if d.length > r { d = d / d.length * r }
+                let n = o + d
+                frame((n.x - 8).rounded(), (n.y - 8).rounded(), 16, 16, fill: V4(0.55, 0.45, 0.85, 0.7), line: V4(0.9, 0.85, 1, 0.9))
+            }
+        }
     }
 
     // MARK: Main menu
@@ -331,8 +362,10 @@ final class UIBuilder {
 
         let bw: Float = 150
         let by = ly + 138
-        frame(lx - 6, by - 6, bw + 12, 6 * 24 + 8, fill: V4(0.03, 0.03, 0.06, 0.72), line: V4(0.3, 0.28, 0.4, 0.8))
-        for (i, s) in ["Start the Mayhem", "Unlocks", "Journal", "Settings", "How to Play", "Quit"].enumerated() {
+        // phones and tablets have no Quit: the home gesture does that
+        let entries = ["Start the Mayhem", "Unlocks", "Journal", "Settings", "How to Play"] + (TouchInput.enabled ? [] : ["Quit"])
+        frame(lx - 6, by - 6, bw + 12, Float(entries.count) * 24 + 8, fill: V4(0.03, 0.03, 0.06, 0.72), line: V4(0.3, 0.28, 0.4, 0.8))
+        for (i, s) in entries.enumerated() {
             button(s, lx, by + Float(i) * 24, bw, index: i, selected: g.selection == i)
         }
         let done = g.progress.completed.count

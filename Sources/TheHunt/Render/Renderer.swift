@@ -131,6 +131,9 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     func debugMouse(_ p: V2) { ui.mouse = p }
 
+    /// Which on-screen control (if any) is under a virtual-pixel point: touches check this before steering.
+    func uiHit(_ p: V2) -> Int? { ui.hit(p) }
+
     func applyPointer(_ input: inout FrameInput) {
         guard let m = input.mouse else { return }
         ui.mouse = m

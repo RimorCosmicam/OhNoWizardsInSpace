@@ -23,6 +23,7 @@ final class Game {
     var quitRequested = false
     var unlockMessages: [String] = []
     var unlockScroll = 0
+    var touchBack = false, touchPause = false      // the on-screen Back and pause buttons (iOS)
     var unlockRows = 10, unlockRowH: Float = 20     // set by the UI each frame: how many rows show, and how tall
     private var scrollAcc: Float = 0                // part-rows of wheel or drag not yet spent
     var settings = Settings()
@@ -432,7 +433,7 @@ final class Game {
         switch phase {
         case .menu:
             switch screen {
-            case .main: return 6
+            case .main: return TouchInput.enabled ? 5 : 6
             case .journal: return max(1, min(journalPerPage, Journal.items(JournalTab(rawValue: journalTab) ?? .crew).count - journalPage * journalPerPage))
             case .wizards: return Campaign.wizards.count
             case .stations: return Maps.all.count + 1     // + the Zombies toggle
@@ -473,6 +474,16 @@ final class Game {
 
     /// Activate a menu item (mouse click, number key or confirm).
     func activate(_ i: Int) {
+        // touch-only buttons: Back on menu screens, pause in play
+        if i == 900 { touchBack = true; return }
+        if i == 901 { touchPause = true; return }
+        // on a touch screen the first tap picks, the second confirms: nobody starts a run by brushing the glass
+        if TouchInput.enabled && i >= 0 && i != selection && !settingsOpen
+            && ((phase == .menu && (screen == .wizards || screen == .stations)) || (phase == .levelUp && !banMode)) {
+            selection = i
+            play(.hit, minInterval: 0.05)
+            return
+        }
         if phase == .levelUp && i >= 200 {
             switch i { case 200: reroll(); case 201: toggleBan(); default: skipLevel() }
             return
@@ -822,7 +833,10 @@ final class Game {
 
     // MARK: Frame
 
-    func update(dt rawDt: Float, input: FrameInput) {
+    func update(dt rawDt: Float, input frameInput: FrameInput) {
+        var input = frameInput
+        if touchBack { input.back = true; touchBack = false }
+        if touchPause { input.pause = true; touchPause = false }
         let dt = min(max(rawDt, 0), 1.0 / 30.0)
         clock += dt
         phaseTime += dt
