@@ -1,0 +1,120 @@
+import AppKit
+import GameController
+
+/// Keyboard state fed by an NSEvent local monitor.
+final class Keyboard {
+    static let shared = Keyboard()
+    private(set) var down = Set<UInt16>()
+    private var pressed: [UInt16] = []
+
+    func handle(_ e: NSEvent) {
+        switch e.type {
+        case .keyDown:
+            if !e.isARepeat { pressed.append(e.keyCode) }
+            down.insert(e.keyCode)
+        case .keyUp:
+            down.remove(e.keyCode)
+        default: break
+        }
+    }
+
+    /// Shift arrives as a modifier change, not a key press.
+    func handleFlags(_ e: NSEvent) {
+        let shift = e.modifierFlags.contains(.shift)
+        if shift && !down.contains(Key.shiftL) { pressed.append(Key.shiftL); down.insert(Key.shiftL) }
+        if !shift { down.remove(Key.shiftL) }
+    }
+
+    func reset() { down.removeAll(); pressed.removeAll() }
+
+    func drainPressed() -> [UInt16] {
+        defer { pressed.removeAll() }
+        return pressed
+    }
+}
+
+enum Key {
+    static let a: UInt16 = 0, s: UInt16 = 1, d: UInt16 = 2, w: UInt16 = 13
+    static let p: UInt16 = 35, r: UInt16 = 15, b: UInt16 = 11, x: UInt16 = 7
+    static let one: UInt16 = 18, two: UInt16 = 19, three: UInt16 = 20, four: UInt16 = 21, five: UInt16 = 23
+    static let enter: UInt16 = 36, keypadEnter: UInt16 = 76, space: UInt16 = 49, escape: UInt16 = 53
+    static let shiftL: UInt16 = 56, shiftR: UInt16 = 60, backspace: UInt16 = 51
+    static let left: UInt16 = 123, right: UInt16 = 124, down: UInt16 = 125, up: UInt16 = 126
+}
+
+/// Merges keyboard + gamepad into one FrameInput per frame, with edge detection for menus.
+final class InputCollector {
+    private var prevA = false, prevMenu = false, prevB = false, prevX = false, prevY = false, prevLB = false, prevRB = false
+    private var prevNav = V2.zero
+
+    func collect() -> FrameInput {
+        var f = FrameInput()
+        let kb = Keyboard.shared
+        var mv = V2.zero
+        if kb.down.contains(Key.w) || kb.down.contains(Key.up) { mv.y += 1 }
+        if kb.down.contains(Key.s) || kb.down.contains(Key.down) { mv.y -= 1 }
+        if kb.down.contains(Key.a) || kb.down.contains(Key.left) { mv.x -= 1 }
+        if kb.down.contains(Key.d) || kb.down.contains(Key.right) { mv.x += 1 }
+
+        for code in kb.drainPressed() {
+            switch code {
+            case Key.enter, Key.keypadEnter: f.confirm = true
+            case Key.space: f.confirm = true; f.blink = true
+            case Key.shiftL, Key.shiftR: f.blink = true
+            case Key.escape: f.pause = true; f.back = true
+            case Key.p: f.pause = true
+            case Key.backspace: f.back = true
+            case Key.left, Key.a: f.left = true
+            case Key.right, Key.d: f.right = true
+            case Key.up, Key.w: f.up = true
+            case Key.down, Key.s: f.down = true
+            case Key.one: f.pick = 0
+            case Key.two: f.pick = 1
+            case Key.three: f.pick = 2
+            case Key.four: f.pick = 3
+            case Key.five: f.pick = 4
+            case Key.r: f.reroll = true
+            case Key.b: f.ban = true
+            case Key.x: f.skip = true
+            default: break
+            }
+        }
+
+        if let pad = (GCController.current ?? GCController.controllers().first)?.extendedGamepad {
+            let stick = V2(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)
+            let dpad = V2(pad.dpad.xAxis.value, pad.dpad.yAxis.value)
+            let nav = (stick.length > 0.2 ? stick : .zero) + dpad
+            mv += nav
+            if nav.x < -0.5 && prevNav.x >= -0.5 { f.left = true }
+            if nav.x > 0.5 && prevNav.x <= 0.5 { f.right = true }
+            if nav.y > 0.5 && prevNav.y <= 0.5 { f.up = true }
+            if nav.y < -0.5 && prevNav.y >= -0.5 { f.down = true }
+            prevNav = nav
+            let a = pad.buttonA.isPressed
+            if a && !prevA { f.confirm = true; f.blink = true }
+            let xb = pad.buttonX.isPressed || pad.rightTrigger.isPressed
+            if xb && !prevX { f.blink = true }
+            prevX = xb
+            prevA = a
+            let menu = pad.buttonMenu.isPressed
+            if menu && !prevMenu { f.pause = true }
+            prevMenu = menu
+            let y = pad.buttonY.isPressed, lb = pad.leftShoulder.isPressed, rb = pad.rightShoulder.isPressed
+            if y && !prevY { f.reroll = true }
+            if lb && !prevLB { f.ban = true }
+            if rb && !prevRB { f.skip = true }
+            prevY = y; prevLB = lb; prevRB = rb
+            let b = pad.buttonB.isPressed
+            if b && !prevB { f.back = true }
+            prevB = b
+        }
+
+        if mv.lengthSq > 1 { mv = mv.normalized }
+        f.move = mv
+        if kb.down.contains(Key.space) || kb.down.contains(Key.enter) { f.hold = true }
+        if let pad = (GCController.current ?? GCController.controllers().first)?.extendedGamepad, pad.buttonA.isPressed { f.hold = true }
+        MainActor.assumeIsolated { Pointer.shared.drain(into: &f) }
+        if f.mouseDown { f.hold = true }
+        return f
+    }
+}

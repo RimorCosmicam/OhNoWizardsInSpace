@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+*.app
+*.ipa
+shots/
+snapshots/
+*.m4a
+.DS_Store
