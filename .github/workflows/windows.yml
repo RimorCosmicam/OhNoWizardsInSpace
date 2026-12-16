@@ -15,24 +15,19 @@ jobs:
         with:
           swift-version: ${{ matrix.v.b }}
           swift-build: ${{ matrix.v.t }}
-      - name: dynamic
-        shell: bash
-        working-directory: winprobe
+      - name: look
+        shell: pwsh
         run: |
-          swift build -c release -Xlinker opengl32.lib -Xlinker winmm.lib
-          .build/release/Probe.exe
+          echo "SDKROOT=$env:SDKROOT"
+          Get-ChildItem -Directory "$env:SDKROOT\usr\lib" | Select-Object Name
+          Get-ChildItem -Recurse "$env:SDKROOT\usr\lib\swift_static" -Filter *.lib -ErrorAction SilentlyContinue | Select-Object -First 40 FullName
+          Get-ChildItem -Recurse "$env:LOCALAPPDATA\Programs\Swift" -Filter "*.lib" -ErrorAction SilentlyContinue | Where-Object FullName -like "*static*" | Select-Object -First 20 FullName
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Platforms" -ErrorAction SilentlyContinue
       - name: static
         shell: pwsh
         working-directory: winprobe
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $db = Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
-          swift build -c release --scratch-path S1 --static-swift-stdlib -Xlinker opengl32.lib -Xlinker winmm.lib
-          & $db.FullName /dependents S1\release\Probe.exe | Select-String "dll"
-          (Get-Item S1\release\Probe.exe).Length
-          swift build -c release --scratch-path S2 --static-swift-stdlib -Xlinker opengl32.lib -Xlinker winmm.lib -Xlinker /NODEFAULTLIB:vcruntime.lib -Xlinker libvcruntime.lib -Xlinker /NODEFAULTLIB:msvcprt.lib -Xlinker libcpmt.lib
-          & $db.FullName /dependents S2\release\Probe.exe | Select-String "dll"
-          (Get-Item S2\release\Probe.exe).Length
-          mkdir C:\iso; copy S2\release\Probe.exe C:\iso\
-          $env:PATH = "C:\Windows\System32;C:\Windows"
-          C:\iso\Probe.exe
+          swiftc -O -static-stdlib Sources\Probe\main.swift -o P1.exe -Xlinker opengl32.lib -Xlinker winmm.lib 2>&1 | Select-Object -Last 30
+          if (Test-Path P1.exe) { & $db.FullName /dependents P1.exe | Select-String "dll"; (Get-Item P1.exe).Length }

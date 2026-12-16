@@ -1,3 +1,4 @@
+#if canImport(Metal)
 import Foundation
 import ImageIO
 import Metal
@@ -41,6 +42,9 @@ enum Snapshot {
         }
         let base = (out as NSString).deletingPathExtension
         let dt: Float = 1.0 / 60.0
+        #if GLTEST
+        if args.contains("--glcompare") { GLCompare.run(game: game, metal: renderer, base: base, w: w, h: h); return }
+        #endif
 
         if let n = value("--sheet").flatMap(Int.init) {
             // Dump one wizard's sprite sheet (rows: down, up, right; columns: walk 0-2, cast 0-2), ×4.
@@ -687,3 +691,4 @@ enum Snapshot {
         CGImageDestinationFinalize(dest)
     }
 }
+#endif
