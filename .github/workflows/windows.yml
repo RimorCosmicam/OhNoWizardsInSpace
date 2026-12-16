@@ -27,12 +27,16 @@ jobs:
           $X = (Resolve-Path (Join-Path $env:SDKROOT "..\WindowsExperimental.sdk")).Path
           swift build -c release -Xswiftc -sdk -Xswiftc "$X" -Xswiftc -static-stdlib -Xcc -Ddispatch_STATIC -Xcc -static-libclosure `
             -Xlinker /SUBSYSTEM:WINDOWS -Xlinker /ENTRY:mainCRTStartup -Xlinker windows\app.res `
-            -Xlinker /MANIFEST:EMBED -Xlinker /MANIFESTINPUT:windows\app.manifest
+            -Xlinker /MANIFEST:EMBED -Xlinker /MANIFESTINPUT:windows\app.manifest `
+            -Xswiftc -gnone -Xlinker /DEBUG:NONE -Xlinker /OPT:REF -Xlinker /OPT:ICF `
+            -Xlinker /NODEFAULTLIB:vcruntime.lib -Xlinker libvcruntime.lib -Xlinker /NODEFAULTLIB:msvcprt.lib -Xlinker libcpmt.lib
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $db = Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
           & $db.FullName /dependents .build\release\TheHunt.exe | Select-String "\.dll" | ForEach-Object { $_.Line.Trim() }
           (Get-Item .build\release\TheHunt.exe).Length
+          $bad = & $db.FullName /dependents .build\release\TheHunt.exe | Select-String -Pattern "(swift|Foundation|dispatch|Blocks|VCRUNTIME|MSVCP|_FoundationICU).*\.dll"
+          if ($bad) { "Still needs: $bad"; exit 1 }
           mkdir out; copy .build\release\TheHunt.exe "out\Wizards in Space.exe"
       - name: Self-test on software OpenGL (Mesa llvmpipe)
         shell: pwsh
