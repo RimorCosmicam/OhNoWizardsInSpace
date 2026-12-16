@@ -208,7 +208,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         // Phones and tablets: size by the short side instead (held close, small screen), any zoom, nearest-filtered.
         let s: Float
         if let f = Renderer.forcedScale { s = Float(f) }
-        else if let short = Renderer.shortSide { s = max(1, Float(min(width, height)) / short) }
+        // a whole-number scale: fractional nearest upscaling gives uneven pixels and chews up thin letter strokes
+        else if let short = Renderer.shortSide { s = max(1, (Float(min(width, height)) / short).rounded()) }
         else { s = Float(max(1, Int((height > width ? Float(width) / Renderer.targetWidthPortrait : Float(height) / Renderer.targetHeight).rounded()))) }
         let vw = max(64, Int(Float(width) / s)), vh = max(64, Int(Float(height) / s))
         scale = s

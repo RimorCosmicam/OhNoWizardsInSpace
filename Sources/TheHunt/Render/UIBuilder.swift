@@ -595,7 +595,18 @@ final class UIBuilder {
         let top: Float = tall || short ? 34 : 40
         let gridH = Float(rows) * (ch + 5) - 5
         // the list's window: everything above the details panel (or, on a short screen, down to the footer)
-        let winB: Float = tall ? min(top + gridH, (view.y * 0.55).rounded()) : (short ? min(top + gridH, view.y - 26) : top + gridH)
+        // portrait: the details panel takes what the whole description needs, the grid scrolls in the rest
+        var detailsH: Float = 0
+        if tall {
+            let w = Campaign.wizards[min(g.selection, Campaign.wizards.count - 1)]
+            let tw = pw - 20
+            func lines(_ s: String) -> Float { Float(wrap(s, tw).count) * lineH }
+            detailsH = 8 + (lineH + 2) + (lineH + 8) + 2 * lineH + 4
+            if case .perk = w.startWeapon.need { detailsH += lineH + 8 } else { detailsH += lines(w.startWeapon.need.text + ".") + 8 }
+            detailsH += lines(w.perk) + 6 + lines("0 rerolls, 0 bans per run") + 2 + lines(w.blurb) + 6
+        }
+        let winB: Float = tall ? min(top + gridH, max(top + ch + 30, min((view.y * 0.55).rounded(), view.y - 26 - 6 - detailsH))).rounded()
+            : (short ? min(top + gridH, view.y - 26) : top + gridH)
         let scroll = scrollWindow(g, contentH: gridH, windowH: winB - top, selRow: g.selection / cols, rowH: ch + 5)
         let gy = top - scroll
         for (i, w) in Campaign.wizards.enumerated() {

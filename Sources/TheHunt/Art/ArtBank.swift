@@ -202,11 +202,18 @@ final class ArtBank {
         // the tall title backdrop goes in last: a 290-pixel row would waste the sheet for everything after it
         titleTall = a.add(TitleArt.sceneTall())
 
-        font = ArtBank.rasterFont(name: "Monaco", size: 10, into: a)
-        bigFont = ArtBank.rasterFont(name: "Monaco", size: 10, into: a, bold: true)
+        font = ArtBank.rasterFont(name: ArtBank.fontName, size: 10, into: a)
+        bigFont = ArtBank.rasterFont(name: ArtBank.fontName, size: 10, into: a, bold: true)
     }
 
     // MARK: Font rasterisation
+
+    /// Monaco is Mac-only: iOS would quietly swap in a proportional font. Menlo ships on both.
+    #if os(iOS)
+    nonisolated(unsafe) static var fontName = "Menlo-Regular"
+    #else
+    nonisolated(unsafe) static var fontName = "Monaco"
+    #endif
 
     private static func rasterFont(name: String, size: CGFloat, into atlas: Atlas, bold: Bool = false) -> PixelFont {
         var pf = PixelFont()

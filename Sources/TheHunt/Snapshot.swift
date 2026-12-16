@@ -21,6 +21,7 @@ enum Snapshot {
         let (w, h) = sizeParts.count == 2 ? (sizeParts[0], sizeParts[1]) : (1440, 900)
         // --phone 300: render as the iOS build does (short side in virtual pixels, touch controls on)
         if let p = value("--phone").flatMap(Float.init) { Renderer.shortSide = p; TouchInput.enabled = true }
+        if let f = value("--font") { ArtBank.fontName = f }
 
         guard let device = MTLCreateSystemDefaultDevice() else { print("No Metal device"); exit(1) }
         let t0 = Date()
