@@ -25,11 +25,14 @@ jobs:
         shell: pwsh
         working-directory: winprobe
         run: |
-          swift build -c release --static-swift-stdlib -Xlinker opengl32.lib -Xlinker winmm.lib
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $db = Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
-          & $db.FullName /dependents .build\release\Probe.exe
-          Get-Item .build\release\Probe.exe | Select-Object Length
-          mkdir C:\iso; copy .build\release\Probe.exe C:\iso\
+          swift build -c release --scratch-path S1 --static-swift-stdlib -Xlinker opengl32.lib -Xlinker winmm.lib
+          & $db.FullName /dependents S1\release\Probe.exe | Select-String "dll"
+          (Get-Item S1\release\Probe.exe).Length
+          swift build -c release --scratch-path S2 --static-swift-stdlib -Xlinker opengl32.lib -Xlinker winmm.lib -Xlinker /NODEFAULTLIB:vcruntime.lib -Xlinker libvcruntime.lib -Xlinker /NODEFAULTLIB:msvcprt.lib -Xlinker libcpmt.lib
+          & $db.FullName /dependents S2\release\Probe.exe | Select-String "dll"
+          (Get-Item S2\release\Probe.exe).Length
+          mkdir C:\iso; copy S2\release\Probe.exe C:\iso\
           $env:PATH = "C:\Windows\System32;C:\Windows"
           C:\iso\Probe.exe

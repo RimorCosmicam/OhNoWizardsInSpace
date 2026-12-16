@@ -1,22 +1,7 @@
+#if canImport(Metal)
 import Metal
 import MetalKit
 import QuartzCore
-
-struct Uniforms {
-    var cam: V4
-    var misc: V4
-    var misc2: V4
-    var info: V4
-}
-
-/// One sprite / effect instance (64 bytes, mirrors `struct Inst` in the shader).
-struct Inst {
-    var pos: V2
-    var size: V2
-    var uv: V4
-    var color: V4
-    var fx: V4      // flash, rotation, mode, space (1 = screen)
-}
 
 enum RendererError: Error { case noLibrary(String), noFunction(String), noQueue }
 
@@ -203,17 +188,11 @@ final class Renderer: NSObject, MTKViewDelegate {
     // MARK: Frame encoding
 
     private func encodeFrame(_ cb: MTLCommandBuffer, target: MTLTexture, width: Int, height: Int) {
-        // Integer upscale factor so every virtual pixel is a crisp square.
-        // landscape: ~400 virtual pixels tall; portrait (phones held upright): ~390 wide
-        // Phones and tablets: size by the short side instead (held close, small screen), any zoom, nearest-filtered.
-        let s: Float
-        if let f = Renderer.forcedScale { s = Float(f) }
-        // a whole-number scale: fractional nearest upscaling gives uneven pixels and chews up thin letter strokes
-        else if let short = Renderer.shortSide { s = max(1, (Float(min(width, height)) / short).rounded()) }
-        else { s = Float(max(1, Int((height > width ? Float(width) / Renderer.targetWidthPortrait : Float(height) / Renderer.targetHeight).rounded()))) }
-        let vw = max(64, Int(Float(width) / s)), vh = max(64, Int(Float(height) / s))
+        let fit = PixelFit(width: width, height: height, forced: Renderer.forcedScale, shortSide: Renderer.shortSide,
+                           targetHeight: Renderer.targetHeight, targetWidthPortrait: Renderer.targetWidthPortrait)
+        let s = fit.scale, vw = fit.virtualW, vh = fit.virtualH
         scale = s
-        offset = V2(((Float(width) - Float(vw) * s) / 2).rounded(.down), ((Float(height) - Float(vh) * s) / 2).rounded(.down))
+        offset = fit.offset
         virtualSize = V2(Float(vw), Float(vh))
         if sceneTex?.width != vw || sceneTex?.height != vh {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: vw, height: vh, mipmapped: false)
@@ -310,3 +289,4 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
     }
 }
+#endif
