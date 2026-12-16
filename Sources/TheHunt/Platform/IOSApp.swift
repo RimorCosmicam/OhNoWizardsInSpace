@@ -55,6 +55,19 @@ final class TouchGameView: MTKView {
     override init(frame: CGRect, device: MTLDevice?) {
         super.init(frame: frame, device: device)
         isMultipleTouchEnabled = true
+        // if anything still scales the frame, keep hard pixel edges instead of blending
+        layer.magnificationFilter = .nearest
+        layer.minificationFilter = .nearest
+    }
+
+    /// Draw at the panel's real pixel density. The default (UIScreen.scale, e.g. 3) is shrunk by the system on
+    /// phones whose panel is denser or sparser than that (minis, Display Zoom): the shrink drops whole pixel
+    /// rows and columns, which eats strokes out of the letters.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let screen = window?.windowScene?.screen {
+            contentScaleFactor = screen.nativeScale
+        }
     }
     required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
 

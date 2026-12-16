@@ -202,18 +202,43 @@ final class ArtBank {
         // the tall title backdrop goes in last: a 290-pixel row would waste the sheet for everything after it
         titleTall = a.add(TitleArt.sceneTall())
 
-        font = ArtBank.rasterFont(name: ArtBank.fontName, size: 10, into: a)
-        bigFont = ArtBank.rasterFont(name: ArtBank.fontName, size: 10, into: a, bold: true)
+        if ArtBank.fontName == "pixel" {
+            font = ArtBank.pixelFont(into: a)
+            bigFont = ArtBank.pixelFont(into: a, bold: true)
+        } else {
+            font = ArtBank.rasterFont(name: ArtBank.fontName, size: 10, into: a)
+            bigFont = ArtBank.rasterFont(name: ArtBank.fontName, size: 10, into: a, bold: true)
+        }
     }
 
     // MARK: Font rasterisation
 
-    /// Monaco is Mac-only: iOS would quietly swap in a proportional font. Menlo ships on both.
+    /// Monaco is Mac-only, and any system font rasterized this small on iOS loses strokes: iOS uses the
+    /// hand-drawn pixel font instead (same 6x14 grid, so every layout stays put).
     #if os(iOS)
-    nonisolated(unsafe) static var fontName = "Menlo-Regular"
+    nonisolated(unsafe) static var fontName = "pixel"
     #else
     nonisolated(unsafe) static var fontName = "Monaco"
     #endif
+
+    private static func pixelFont(into atlas: Atlas, bold: Bool = false) -> PixelFont {
+        var pf = PixelFont()
+        pf.height = 14
+        pf.ascent = 10
+        let top = 4                                  // capitals: rows 4...10, baseline under row 10
+        for code in 32...126 {
+            let bits = PixelGlyphs.bits[code - 32]
+            let adv = 6 + (bold ? 1 : 0)
+            let c = PixelCanvas(adv + 2, pf.height)
+            for r in 0..<9 { for x in 0..<5 where bits >> UInt64(r * 5 + x) & 1 == 1 {
+                c.set(x, top + r, C8(255, 255, 255))
+                if bold { c.set(x + 1, top + r, C8(255, 255, 255)) }
+            } }
+            pf.glyph.append(atlas.add(c))
+            pf.advance.append(adv)
+        }
+        return pf
+    }
 
     private static func rasterFont(name: String, size: CGFloat, into atlas: Atlas, bold: Bool = false) -> PixelFont {
         var pf = PixelFont()
