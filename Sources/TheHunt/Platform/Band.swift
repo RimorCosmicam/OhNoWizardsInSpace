@@ -533,12 +533,15 @@ enum Composer {
     }
 
     static func song(for spec: MusicSpec) -> Song {
+        var s: Song
         switch spec.kind {
-        case .title: return Chart.title()
-        case .station: return Chart.station(spec.flavor, deck: spec.deck)
-        case .lounge: return lounge(seed: spec.seed, bpm: spec.bpm, key: spec.key, chapel: false)
-        case .chapel: return lounge(seed: spec.seed, bpm: spec.bpm, key: spec.key, chapel: true)
+        case .title: s = Chart.title()
+        case .station: s = Chart.station(spec.flavor, deck: spec.deck)
+        case .lounge: s = lounge(seed: spec.seed, bpm: spec.bpm, key: spec.key, chapel: false)
+        case .chapel: s = lounge(seed: spec.seed, bpm: spec.bpm, key: spec.key, chapel: true)
         }
+        s.bpm *= spec.speedup
+        return s
     }
 }
 

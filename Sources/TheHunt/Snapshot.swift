@@ -272,6 +272,7 @@ enum Snapshot {
             }
             return
         }
+        if args.contains("--modeson") { game.progress.hyperMode = true; game.progress.squadMode = true; game.progress.hyperWins = [0, 2]; game.progress.squadWins = [0] }
         if args.contains("--menus") {
             for (name, screen, sel) in [("main", Game.Screen.main, 0), ("mainB", .main, 0), ("wizards", .wizards, 1), ("wizards4", .wizards, 4), ("wizards5", .wizards, 5), ("wizards6", .wizards, 6), ("wizards7", .wizards, 7), ("wizards16", .wizards, 16), ("wizards18", .wizards, 18), ("stations", .stations, 0), ("stations7", .stations, 7), ("unlocks", .unlocks, 0), ("howto", .howTo, 0)] {
                 game.debugMenu(screen, selection: sel)
@@ -480,6 +481,10 @@ enum Snapshot {
         }
 
         if args.contains("--zombies") { game.progress.zombieMode = true; game.progress.zombieWins.insert(0) }
+        if args.contains("--squad") {
+            game.progress.squadMode = true
+            game.progress.completed.insert(Int(value("--station") ?? "0") ?? 0)
+        }
         game.debugStart(station: Int(value("--station") ?? "0") ?? 0, wizard: Int(value("--wizard") ?? "0") ?? 0)
         if args.contains("--structtest") {
             // every spell alone at level 1 and 6, an objective machine nearby and no crew at all: can it break it?
@@ -536,6 +541,15 @@ enum Snapshot {
                 }
                 print(line)
             }
+            return
+        }
+        if args.contains("--squadshot") {
+            // the first combat room just after walking in: the Extermination Unit should be there
+            guard let r = game.station.rooms.first(where: { $0.event == .combat }) else { return }
+            game.playerPos = r.center
+            for _ in 0..<Int(1.4 / dt) { game.pendingLevels = 0; if game.phase != .playing { game.setPhase(.playing) }; game.update(dt: dt, input: FrameInput()) }
+            print("squad in room:", game.enemies.filter { $0.room == r.id && $0.role == .deathSquad && !$0.dead }.map { Int($0.maxHP) })
+            write(renderer.renderOffscreen(width: w, height: h), w, h, to: "\(base)_squad.png")
             return
         }
         if args.contains("--bigrooms") {

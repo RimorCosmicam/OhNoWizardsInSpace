@@ -157,7 +157,7 @@ enum Unlockable: Hashable {
         case .passive(let p): p.name
         case .wizard(let i): "\(Campaign.wizards[i].name) \(Campaign.wizards[i].title)"
         case .station(let i): Maps.all[i].name
-        case .zombies(let i): "Zombies: \(Maps.all[i].name)"
+        case .zombies(let i): "Hard modes: \(Maps.all[i].name)"
         }
     }
     var kind: String {
@@ -292,6 +292,11 @@ struct Progress: Codable {
     var totalKills = 0
     var stats: [String: Int] = [:]
     var zombieMode = false
+    /// Hard modes, opened per station by escaping it, switched on in any mix: Hyper, Zombies, Death Squad.
+    var squadMode = false
+    var squadWins: Set<Int> = []
+    var hyperMode = false
+    var hyperWins: Set<Int> = []
     var journal: [String: Int] = [:]     // Journal: kills / casts / takes / visits per entry
     var mastered: Set<Int> = []           // signature spells improved by their own wizard: now in everyone's pool
 
@@ -307,6 +312,10 @@ struct Progress: Codable {
         totalKills = try c.decodeIfPresent(Int.self, forKey: .totalKills) ?? 0
         stats = try c.decodeIfPresent([String: Int].self, forKey: .stats) ?? [:]
         zombieMode = try c.decodeIfPresent(Bool.self, forKey: .zombieMode) ?? false
+        squadMode = try c.decodeIfPresent(Bool.self, forKey: .squadMode) ?? false
+        squadWins = try c.decodeIfPresent(Set<Int>.self, forKey: .squadWins) ?? []
+        hyperMode = try c.decodeIfPresent(Bool.self, forKey: .hyperMode) ?? false
+        hyperWins = try c.decodeIfPresent(Set<Int>.self, forKey: .hyperWins) ?? []
         journal = try c.decodeIfPresent([String: Int].self, forKey: .journal) ?? [:]
         mastered = try c.decodeIfPresent(Set<Int>.self, forKey: .mastered) ?? []
     }

@@ -138,6 +138,8 @@ enum Role: Int, CaseIterable {
     case iceCutter, cryoTech, carny, clownCadet, strongman, syndieAgent, syndieMedic, smelter, gladiator, ertAgent, centcomOfficer
     case harbormaster, cryoMatron, listener, ringmaster, deanOfHonk, honkmother, drillSergeant, uplinkBroker, warlord
     case foreman, crystalWarden, magistrate, champion, fleetAdmiral
+    // Death Squad mode: Central Command's welcome party, one or more in every room
+    case deathSquad
 
     var isMiniBoss: Bool { (Role.clown.rawValue...Role.validHunter.rawValue).contains(rawValue) }
 
@@ -248,6 +250,7 @@ enum Role: Int, CaseIterable {
         case .magistrate: "The Magistrate"
         case .champion: "Thunderdome Champion"
         case .fleetAdmiral: "The Fleet Admiral"
+        case .deathSquad: "Extermination Unit"
         }
     }
 
@@ -376,6 +379,10 @@ enum Role: Int, CaseIterable {
                                attacks: [.summon(count: 3, cd: 6), .lob(.grenade, cd: 2.4), .dash(speed: 480, windup: 0.6, cd: 3.4)], xp: 0, radius: 13)
         case .crystalWarden: Profile(hp: 2400, speed: 58, damage: 18, keep: 180,
                                      attacks: [.radial(n: 18, dmg: 8, speed: 170, color: 2, cd: 2.6), .blink(cd: 4), .lob(.grenade, cd: 3), .summon(count: 2, cd: 7)], xp: 0, radius: 13)
+        // Death Squad: a mini-mini-boss. Rifle bursts, a sniper shot with a laser sight, the odd grenade.
+        case .deathSquad: Profile(hp: 150, speed: 64, damage: 14, keep: 170,
+                                  attacks: [.burst(n: 4, gap: 0.09, dmg: 6, speed: 310, color: 0, cd: 2.8), .aimed(dmg: 16, speed: 600, windup: 0.85, cd: 5.2),
+                                            .lob(.grenade, cd: 7.5)], xp: 30, radius: 12)
         // Central Command
         case .gladiator: Profile(hp: 70, speed: 66, damage: 16, keep: 0, attacks: [.dash(speed: 470, windup: 0.45, cd: 2.8)], xp: 6, radius: 12)
         case .ertAgent: Profile(hp: 65, speed: 64, damage: 14, keep: 170, attacks: [.burst(n: 4, gap: 0.09, dmg: 9, speed: 330, color: 1, cd: 2.4)], xp: 7, radius: 12)

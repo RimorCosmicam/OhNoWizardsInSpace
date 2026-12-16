@@ -14,6 +14,7 @@ struct MusicSpec: Equatable {
     var flavor: Int = 0         // stations: which station's theme
     var deck = 0
     var intensity: Double = 0.6 // fights bring in the brass, the guitar and the ghost notes
+    var speedup: Double = 1     // Hyper mode: the whole band plays faster
 
     var beat: Double { 60 / bpm }
 
@@ -61,6 +62,7 @@ extension Game {
         case .playing, .levelUp, .paused:
             var m = MusicSpec.floor(station: def.id, floor: floor, floors: def.floors.count)
             m.intensity = activeRoom >= 0 || escapeActive ? 1 : 0.5
+            if hyper { m.speedup = 1.25; m.id += 50_000 }       // a different id: the band restarts at the new tempo
             return m
         case .minigame:
             guard let mg = minigame else { return nil }

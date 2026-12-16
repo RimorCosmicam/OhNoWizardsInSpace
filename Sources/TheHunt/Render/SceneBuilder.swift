@@ -445,7 +445,7 @@ final class SceneBuilder {
                 overlay.append(Inst(pos: V2(p.x, top + d.y), size: d * 2, uv: art.atlas.uv(g), color: V4(1, 0.3, 0.2, 1), fx: V4(0, 0, 0, 0)))
             }
             // Health bars for structures / bosses / hurt security
-            if (e.kind.isStructure && e.kind != .turret) || e.kind.isBoss {
+            if (e.kind.isStructure && e.kind != .turret) || e.kind.isBoss || (e.kind == .crew && e.role == .deathSquad) {
                 if e.hp < e.maxHP {
                     let w: Float = e.kind.isBoss ? 30 : 36
                     let top = p.y + (e.kind == .comms ? 52 : (e.kind == .mech ? 40 : 40))

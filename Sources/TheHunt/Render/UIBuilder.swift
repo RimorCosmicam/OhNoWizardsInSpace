@@ -558,8 +558,10 @@ final class UIBuilder {
             "Watch the telegraphs: a red arc means a swing is coming, a glint means a shot. Step out of it.",
             "Hold up to 5 spells and 5 perks. Each level offers an upgrade, a new spell and a perk.",
             "Spells cap at level 5 until you own their PAIRED PERK. Then they become Improved, up to level 10.",
-            "Escaping a station unlocks the next one and its Zombies mode. Check Unlocks for everything else.",
-            "Zombies mode: the dead don't shoot. They just keep coming, and they bite hard.",
+            "Escaping a station unlocks the next one and its hard modes. Check Unlocks for everything else.",
+            "Hard modes mix freely. Hyper: I run nearly twice as fast and cast half again as often, and the band panics.",
+            "Zombies: the dead don't shoot. They just keep coming, and they bite hard.",
+            "Death Squad: Central Command knew I was coming. Every room has an Extermination Unit waiting in it.",
         ]
         // the panel is as tall as its text, so nothing runs under the Back button
         let textH = lines.reduce(Float(0)) { $0 + Float(wrap($1, w - 28).count) * lineH + 4 }
@@ -829,7 +831,7 @@ final class UIBuilder {
         let gridH = Float(rowsN) * ch + Float(rowsN - 1) * gap
         let x0 = ((gridAreaW - total) / 2).rounded()
         let ph: Float = narrow || short ? 0 : 132
-        let top: Float = narrow || short ? 34 : max(38, ((view.y - 50 - gridH - 8 - 132) / 2 + 18).rounded())
+        let top: Float = narrow || short ? 34 : max(38, ((view.y - 64 - gridH - 8 - 132) / 2 + 18).rounded())
         let winB: Float = narrow ? min(top + gridH, (view.y * 0.5).rounded()) : (short ? min(top + gridH, view.y - 8) : top + gridH)
         let scroll = narrow || short ? scrollWindow(g, contentH: gridH, windowH: winB - top, selRow: min(g.selection, n - 1) / cols, rowH: ch + gap) : 0
         let y0 = top - scroll
@@ -845,9 +847,10 @@ final class UIBuilder {
             frame(x, y0, cw, ch, fill: sel ? V4(0.13, 0.17, 0.23, 0.97) : panel, line: sel ? gold : border)
             let hy0 = max(y0, top), hy1 = min(y0 + ch, winB)
             if hy1 > hy0 { hits.append((V4(x, hy0, cw, hy1 - hy0), i)) }
-            if g.progress.zombieMode && unlocked {
+            if g.anyHardMode && unlocked {
                 let zok = g.progress.zombiesUnlocked(i)
-                frame(x + 1, y0 + 1, cw - 2, ch - 2, fill: V4(0, 0, 0, 0), line: zok ? V4(0.5, 0.95, 0.4, sel ? 1 : 0.5) : V4(0.5, 0.2, 0.2, 0.6))
+                let on = g.progress.squadMode ? V4(1, 0.3, 0.25, sel ? 1 : 0.55) : (g.progress.zombieMode ? V4(0.5, 0.95, 0.4, sel ? 1 : 0.5) : V4(0.45, 0.85, 1, sel ? 1 : 0.55))
+                frame(x + 1, y0 + 1, cw - 2, ch - 2, fill: V4(0, 0, 0, 0), line: zok ? on : V4(0.5, 0.2, 0.2, 0.6))
             }
             // logo plate
             let plate: Float = rowsN > 1 ? 42 : 50
@@ -860,7 +863,13 @@ final class UIBuilder {
             }
             if !unlocked { sprite(art.icons["lock"]!, x + cw / 2 - 8, y0 + plate / 2 - 3) }
             if done { sprite(art.icons["check"]!, x + cw - 22, y0 + 8) }
-            if g.progress.zombieWins.contains(i) { sprite(art.icons["skull"]!, x + 8, y0 + 8, tint: V4(0.6, 1, 0.5, 1)) }
+            // one badge per hard mode beaten here
+            var bx = x + 8
+            for (won, icon, tint) in [(g.progress.zombieWins.contains(i), "skull", V4(0.6, 1, 0.5, 1)),
+                                      (g.progress.squadWins.contains(i), "target", V4(1, 0.35, 0.3, 1)),
+                                      (g.progress.hyperWins.contains(i), "focus", V4(0.45, 0.85, 1, 1))] where won {
+                sprite(art.icons[icon]!, bx, y0 + 8, tint: tint); bx += 16
+            }
             var yy = y0 + plate + 9
             for l in wrap(s.name, cw - 10).prefix(2) { centered(l, x + cw / 2, yy, unlocked ? (sel ? gold : text) : dimText); yy += lineH }
             // difficulty, always at the same height
@@ -909,7 +918,7 @@ final class UIBuilder {
                 label("Deck \(k + 1): " + (beat ? "boss beaten" : (reached ? "reached" : "not yet")), rx + 20, ry2, beat ? green : (reached ? text : dimText))
                 ry2 += lineH + 2
             }
-            if g.progress.zombieWins.contains(selIdx) { label("Survived the zombies", rx + 6, ry2, V4(0.6, 1, 0.5, 1)) }
+            hardModeBadges(g, selIdx, rx + 6, ry2)
 
             label("\"\(s.motto)\"", px + 10, yy, dimText); yy += lineH + 6
             let colW = ((pw - 20 - 16 - rw - 8) / 3).rounded(.down)
@@ -933,11 +942,50 @@ final class UIBuilder {
         }
 
         // Zombies hard-mode toggle
-        let anyZ = Maps.all.contains { g.progress.zombiesUnlocked($0.id) }
-        let zw: Float = 200
-        let zl = anyZ ? "ZOMBIES MODE: \(g.progress.zombieMode ? "ON" : "OFF")" : "ZOMBIES MODE: LOCKED"
-        button(zl, cx - zw / 2, view.y - 44, zw, index: n, selected: g.selection == n)
+        hardModeSwitches(g, cx: cx, y: view.y - 54, w: min(420, view.x - 24))
         centered("Enter: teleport aboard    Esc: back", cx, view.y - 18, dimText)
+    }
+
+    /// "Beaten in:" and a badge for each hard mode escaped on this station, on one line.
+    private func hardModeBadges(_ g: Game, _ i: Int, _ x: Float, _ y: Float) {
+        let wins = hardModeWins(g, i)
+        guard !wins.isEmpty else { return }
+        label("Beaten in:", x, y, dimText)
+        var bx = x + width("Beaten in:") + 4
+        for (icon, tint) in wins { sprite(art.icons[icon]!, bx, y - 3, tint: tint); bx += 16 }
+    }
+    private func hardModeBadgesWidth(_ g: Game, _ i: Int) -> Float {
+        let n = hardModeWins(g, i).count
+        return n == 0 ? 0 : width("Beaten in:") + 4 + Float(n) * 16
+    }
+    private func hardModeWins(_ g: Game, _ i: Int) -> [(String, V4)] {
+        var out: [(String, V4)] = []
+        if g.progress.hyperWins.contains(i) { out.append(("focus", V4(0.45, 0.85, 1, 1))) }
+        if g.progress.zombieWins.contains(i) { out.append(("skull", V4(0.6, 1, 0.5, 1))) }
+        if g.progress.squadWins.contains(i) { out.append(("target", V4(1, 0.35, 0.3, 1))) }
+        return out
+    }
+
+    /// The three hard-mode switches in a row: each says its name and ON / OFF (or LOCKED until a station is escaped).
+    private func hardModeSwitches(_ g: Game, cx: Float, y: Float, w: Float) {
+        let n = Maps.all.count
+        let open = Maps.all.contains { g.progress.zombiesUnlocked($0.id) }
+        let modes: [(String, Bool, V4)] = [("HYPER", g.progress.hyperMode, V4(0.45, 0.85, 1, 1)),
+                                           ("ZOMBIES", g.progress.zombieMode, V4(0.55, 1, 0.45, 1)),
+                                           ("DEATH SQUAD", g.progress.squadMode, V4(1, 0.38, 0.32, 1))]
+        let gap: Float = 6, h: Float = 29
+        let bw = ((w - 2 * gap) / 3).rounded(.down)
+        let x0 = (cx - (3 * bw + 2 * gap) / 2).rounded()
+        for (k, m) in modes.enumerated() {
+            let x = x0 + Float(k) * (bw + gap)
+            let sel = g.selection == n + k
+            let on = open && m.1
+            frame(x, y, bw, h, fill: on ? m.2 * V4(0.22, 0.22, 0.22, 0.97) + V4(0.03, 0.03, 0.04, 0) : (sel ? V4(0.12, 0.15, 0.2, 0.97) : panelHi),
+                  line: sel ? gold : (on ? m.2 : border))
+            centered(fit(m.0, bw - 6), x + bw / 2, y + 4, on ? m.2 : (open ? text : dimText))
+            centered(open ? (m.1 ? "ON" : "OFF") : "LOCKED", x + bw / 2, y + 16, on ? V4(1, 1, 1, 1) : dimText)
+            hits.append((V4(x, y, bw, h), n + k))
+        }
     }
 
     /// Upright phones: the highlighted station's details as a column, the Zombies toggle and a hint under it.
@@ -957,7 +1005,7 @@ final class UIBuilder {
             let escapes = g.progress.completed.contains(i)
             let best = g.progress.bestTimes[i].map { String(format: "%d:%02d", Int($0) / 60, Int($0) % 60) }
             label(escapes ? "Escaped" + (best.map { "  best \($0)" } ?? "") : "Not escaped yet", px + 8, yy, escapes ? green : dimText)
-            if g.progress.zombieWins.contains(i) { let z = "Survived the zombies"; label(z, px + pw - 8 - width(z), yy, V4(0.6, 1, 0.5, 1)) }
+            hardModeBadges(g, i, px + pw - 8 - hardModeBadgesWidth(g, i), yy)
             yy += lineH + 4
             for (k, f) in s.floors.enumerated() where yy + 2 * lineH <= py + ph - 4 {
                 let reached = g.progress.journal[JournalRef.deck(i, k).key] != nil
@@ -973,11 +1021,8 @@ final class UIBuilder {
             paragraph("Locked. Escape \(Maps.all[max(0, i - 1)].name) to get the coordinates.", px + 8, yy, pw - 16, dimText)
         }
         let n = Maps.all.count
-        let anyZ = Maps.all.contains { g.progress.zombiesUnlocked($0.id) }
-        let zw = min(220, pw - 20)
-        let zl = anyZ ? "ZOMBIES MODE: \(g.progress.zombieMode ? "ON" : "OFF")" : "ZOMBIES MODE: LOCKED"
         let mx = px + pw / 2
-        bigButton(zl, (mx - zw / 2).rounded(), zy, zw, 24, index: n, selected: g.selection == n)
+        hardModeSwitches(g, cx: mx, y: zy - 4, w: pw)
         centered(TouchInput.enabled ? "Tap a station, tap again to board" : "Enter: teleport aboard   Esc: back", mx, view.y - 18, dimText)
     }
 

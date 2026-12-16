@@ -190,6 +190,11 @@ final class Game {
     var netTick: Float = 0
     var auraPulse: Float = 0
     var zombies = false
+    /// Death Squad mode: Extermination Units waiting in every room.
+    var deathSquad = false
+    /// Hyper mode: the wizard walks nearly twice as fast, casts half again as often, and the band speeds up.
+    var hyper = false
+    var anyHardMode: Bool { progress.zombieMode || progress.squadMode || progress.hyperMode }
     var runStats: [Stat: Int] = [:]
     var blades: [Blade] = []
     var scheduled: [(Float, () -> Void)] = []   // delayed spell echoes
@@ -364,7 +369,7 @@ final class Game {
     }
     var cooldownMul: Float { pow(0.93, Float(passiveLevel(.quicken))) * deckCooldown }
     var areaMul: Float { 1 + 0.10 * Float(passiveLevel(.amplify)) + deckArea }
-    var moveSpeed: Float { 140 * wizard.speedMul * (1 + 0.10 * Float(passiveLevel(.haste)) + bonusSpeed + (adrenalineOn ? 0.08 * Float(passiveLevel(.adrenaline)) : 0) + (rushT > 0 ? 0.1 * Float(passiveLevel(.hypospray)) : 0)) }
+    var moveSpeed: Float { 140 * wizard.speedMul * (1 + 0.10 * Float(passiveLevel(.haste)) + bonusSpeed + (adrenalineOn ? 0.08 * Float(passiveLevel(.adrenaline)) : 0) + (rushT > 0 ? 0.1 * Float(passiveLevel(.hypospray)) : 0)) * (hyper ? 1.85 : 1) }
     var magnetRange: Float { 70 * (1 + 0.5 * Float(passiveLevel(.attraction)) + bonusMagnet) }
     /// Mana Attraction: crystals caught during a fight stack a short spell-damage surge.
     var manaSurge = 0, surgeTimer: Float = 0
@@ -437,7 +442,7 @@ final class Game {
             case .main: return TouchInput.enabled ? 5 : 6
             case .journal: return max(1, min(journalPerPage, Journal.items(JournalTab(rawValue: journalTab) ?? .crew).count - journalPage * journalPerPage))
             case .wizards: return Campaign.wizards.count
-            case .stations: return Maps.all.count + 1     // + the Zombies toggle
+            case .stations: return Maps.all.count + 3     // + the Hyper, Zombies and Death Squad switches
             case .howTo, .unlocks: return 1
             }
         case .paused: return 3
@@ -526,17 +531,22 @@ final class Game {
                 progress.wizard = i
                 setScreen(.stations)
             case .stations:
-                if i == Maps.all.count {
-                    // Zombies toggle (needs at least one station beaten)
+                if i >= Maps.all.count {
+                    // the hard-mode switches, each on or off on its own (needs at least one station escaped)
                     guard Maps.all.contains(where: { progress.zombiesUnlocked($0.id) }) else { play(.hurt, minInterval: 0.2); return }
-                    progress.zombieMode.toggle()
+                    switch i - Maps.all.count {
+                    case 0: progress.hyperMode.toggle()
+                    case 1: progress.zombieMode.toggle()
+                    default: progress.squadMode.toggle()
+                    }
+                    selection = i
                     selection = progress.station
                     if persist { progress.save() }
                     play(.blink, minInterval: 0.05)
                     return
                 }
                 guard progress.stationUnlocked(i) else { play(.hurt, minInterval: 0.2); return }
-                guard !progress.zombieMode || progress.zombiesUnlocked(i) else { play(.hurt, minInterval: 0.2); return }
+                guard !anyHardMode || progress.zombiesUnlocked(i) else { play(.hurt, minInterval: 0.2); return }
                 progress.station = i
                 if persist { progress.save() }
                 startRun()
@@ -669,10 +679,10 @@ final class Game {
             if input.down { selection = selection + c < n ? selection + c : selection % c; play(.hit, minInterval: 0.05) }
         }
         if phase == .menu && screen == .stations {
-            // a grid of stations, the Zombies toggle underneath
+            // a grid of stations, the three hard-mode switches in a row underneath
             let c = Game.stationCols, m = Maps.all.count
-            if input.up { selection = selection == m ? max(0, m - c) : (selection >= c ? selection - c : m); play(.hit, minInterval: 0.05) }
-            if input.down { selection = selection == m ? 0 : (selection + c < m ? selection + c : m); play(.hit, minInterval: 0.05) }
+            if input.up { selection = selection >= m ? max(0, m - c) : (selection >= c ? selection - c : m + 1); play(.hit, minInterval: 0.05) }
+            if input.down { selection = selection >= m ? 0 : (selection + c < m ? selection + c : m + 1); play(.hit, minInterval: 0.05) }
         }
         if phase == .paused {
             if input.left { bookPage -= 1; play(.hit, minInterval: 0.05) }
@@ -727,6 +737,8 @@ final class Game {
         unlockMessages = []
         runStats = [:]
         zombies = progress.zombieMode && progress.zombiesUnlocked(def.id)
+        deathSquad = progress.squadMode && progress.zombiesUnlocked(def.id)
+        hyper = progress.hyperMode && progress.zombiesUnlocked(def.id)
         blessed = false; bonusSpeed = 0; bonusHP = 0; bonusMagnet = 0; bonusBlink = 0; bonusDamage = 0
         rushT = 0; shoeDist = 0; holoT = 0; holoPos = .zero; ianPos = .zero
         freedomRoom = -1; revCount = 0; tcCount = 0; changelingCount = 0; moduleStep = 0
@@ -772,7 +784,16 @@ final class Game {
         setupEncounters()
         station.updateFlow(to: playerPos)
         roomName = station.roomName(at: playerPos)
-        announce(floorDef.intro)
+        if deathSquad {
+            // the station knew you were coming
+            announce([
+                "Central Command: we've been expecting you, wizard. Extermination Units in every room. Enjoy your stay.",
+                "Central Command: the wizard has reached deck 2. Extermination Units, stop letting it do that.",
+                "Central Command: final deck. Every unit, every room. This was never a drill.",
+            ][min(k, 2)])
+        } else {
+            announce(floorDef.intro)
+        }
         banner = "DECK \(k + 1): \(floorDef.name.uppercased())"
         bannerAge = 0
     }
@@ -1135,6 +1156,8 @@ final class Game {
         progress.best(.bestLevel, level)
         unlockMessages = []
         if won && zombies { progress.zombieWins.insert(def.id) }
+        if won && deathSquad { progress.squadWins.insert(def.id) }
+        if won && hyper { progress.hyperWins.insert(def.id) }
         if won {
             progress.completed.insert(def.id)
             progress.bestTimes[def.id] = min(progress.bestTimes[def.id] ?? .infinity, time)
@@ -1671,6 +1694,12 @@ final class Game {
         default:
             if !e.spaced {
                 let xp = e.kind == .crew ? e.role.profile.xp * (1 + e.look / 2) : (e.kind == .borg ? Profile.borg.xp : e.kind.xp)
+                if e.kind == .crew && e.role == .deathSquad {
+                    // a mini-mini-boss pays like one: a shower of gems and a potion
+                    dropGems(e.pos, count: 5, value: 2 + e.tier)
+                    pickups.append(Pickup(pos: e.pos + V2(0, -10), seed: rng.float()))
+                    shake = max(shake, 4)
+                }
                 let twice = passiveLevel(.bluespace) > 0 && rng.chance(0.1 * Float(passiveLevel(.bluespace)))
                 gems.append(Gem(pos: e.pos, value: max(1, xp) * (twice ? 2 : 1), seed: rng.float()))
                 if rng.chance(luckMul * (1 + 0.25 * Float(passiveLevel(.potionBelt))) / 140.0) { pickups.append(Pickup(pos: e.pos, seed: rng.float())) }
@@ -2612,7 +2641,7 @@ extension Game {
         case .role(let r):
             spawnEnemy(r == .captain ? .captain : (r.isHead ? .head : .crew), at: p, awake: awake)
             enemies[enemies.count - 1].role = r
-            rank = r.isHead ? 0 : rollRank(tier, elite: elite)
+            rank = r.isHead || r == .deathSquad ? 0 : rollRank(tier, elite: elite)
             var shown = rank
             if floorDef.greytide && r == .assistant && rank == 0 && rng.chance(0.3) { shown = 1 }  // some of the tide brought gloves
             enemies[enemies.count - 1].look = rng.int(2) + shown * 2
@@ -2643,10 +2672,17 @@ extension Game {
                 enemies[i].speed *= 1 + 0.04 * Float(rank)
             }
             if zombies && enemies[i].kind.isHuman {
-                // the dead are tougher, hit harder, and shamble (one in eight is a runner)
-                enemies[i].maxHP *= 1.6; enemies[i].hp = enemies[i].maxHP
+                // the dead are tougher, hit harder, and shamble (one in eight is a runner).
+                // A dead Extermination Unit is already plenty tough: it only gets the bite.
+                if u != .role(.deathSquad) { enemies[i].maxHP *= 1.6; enemies[i].hp = enemies[i].maxHP }
                 enemies[i].damage *= 1.35
                 enemies[i].speed *= rng.chance(0.12) ? 1.3 : rng.range(0.65, 0.95)
+            }
+            if case .role(.deathSquad) = u {
+                // tougher on harder stations, but never a boss: no rank roll, no wave scaling
+                let d = Float(def.difficulty)
+                enemies[i].maxHP *= 0.75 + 0.07 * d; enemies[i].hp = enemies[i].maxHP     // 0.82 on the first station, 1.24 at Central Command
+                enemies[i].damage *= 0.75 + 0.05 * d                                       // 0.8 ... 1.1
             }
             if floorDef.greytide, case .role(.assistant) = u {
                 enemies[i].maxHP *= 0.6; enemies[i].hp = enemies[i].maxHP
@@ -2717,7 +2753,20 @@ extension Game {
             case .combat:
                 populate(r, roster: roster(r, count: waveSize(r)))
             }
+            if deathSquad && [.combat, .requirement, .challenge, .survival, .miniboss, .boss].contains(r.event) {
+                populate(r, roster: Array(repeating: .role(.deathSquad), count: squadSize(r)))
+            }
         }
+    }
+
+    /// Death Squad: at least one Extermination Unit per fighting room; harder stations and deeper decks send more.
+    /// Boss and mini-boss rooms keep it to one, so the room is still about the boss.
+    func squadSize(_ r: Room) -> Int {
+        if r.event == .boss || r.event == .miniboss { return 1 }
+        var n = 1
+        if def.difficulty >= 4 && floor >= 1 { n += 1 }
+        if def.difficulty >= 6 && floor >= 2 && roomArea(r) >= 140 { n += 1 }
+        return n
     }
 
     /// Wave 1: people idle at their jobs.

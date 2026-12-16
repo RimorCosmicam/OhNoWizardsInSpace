@@ -648,7 +648,7 @@ extension Game {
     var adrenalineOn: Bool { passiveLevel(.adrenaline) > 0 && hp < maxHP * 0.4 && hp > 0 }
     var critMul: Float { 2 + 0.4 * Float(passiveLevel(.bigNumbers)) }
     /// Stillness: standing still makes spells come back sooner.
-    var castRate: Float { moving ? 1 : 1 + 0.1 * Float(passiveLevel(.stillness)) }
+    var castRate: Float { (moving ? 1 : 1 + 0.1 * Float(passiveLevel(.stillness))) * (hyper ? 1.5 : 1) }
     var potionHeal: Float { 30 * (1 + 0.3 * Float(passiveLevel(.potionBelt))) }
 
     /// Encore: every so often a free spell rides along.

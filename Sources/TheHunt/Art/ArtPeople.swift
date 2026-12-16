@@ -35,6 +35,7 @@ struct Look {
     var noRobeHat = false
     var special = 0              // 1 sun head, 2 cat in a fishbowl, 3 three-eyed goo, 4 DJ headphones
     var starry: C8? = nil        // speckled galaxy robe
+    var visor: C8? = nil         // helmet visor colour (default: glassy blue)
 }
 
 enum PeopleArt {
@@ -168,6 +169,9 @@ enum PeopleArt {
         case .magistrate: L = Look().with { $0.top = C8(0xF4F4F4); $0.pants = C8(0x101014); $0.robe = C8(0x101014); $0.trim = C8(0xE3BC4A); $0.held = .book; $0.hair = C8(0xE8E8EC); $0.hairStyle = 1; $0.noRobeHat = true; $0.glasses = C8(0xE3BC4A); $0.badge = C8(0xF2CF55) }
         case .champion: L = Look().with { $0.top = C8(0xB02020); $0.pants = C8(0x2A1A10); $0.armor = C8(0xE3BC4A); $0.hat = .helmet; $0.hatColor = C8(0xE3BC4A); $0.held = .sabre; $0.badge = C8(0xF2CF55); $0.gloves = C8(0x6A4426); $0.hairStyle = 2 }
         case .fleetAdmiral: L = Look().with { $0.top = C8(0x1E3A28); $0.pants = C8(0x10201A); $0.coat = C8(0x163020); $0.trim = C8(0xF2CF55); $0.hat = .cap; $0.hatColor = C8(0x163020); $0.badge = C8(0xF2CF55); $0.held = .sabre; $0.beard = C8(0xE8E8EC); $0.hair = C8(0xE8E8EC); $0.gloves = C8(0xF4F4F4) }
+        // Death Squad: a black hardsuit, a red visor across the helmet, a rifle and a red flash on the chest
+        case .deathSquad: L = Look().with { $0.top = C8(0x1C1C22); $0.pants = C8(0x141418); $0.shoes = C8(0x0E0E10); $0.armor = C8(0x2E3038); $0.belt = C8(0x5A1A1A)
+            $0.hat = .helmet; $0.hatColor = C8(0x24262C); $0.visor = C8(0xA81E1E); $0.mask = C8(0x18181C); $0.gloves = C8(0x101014); $0.held = .rifle; $0.badge = C8(0xD02020) }
         case .xenoChief: L = Look().with { $0.top = C8(0x3A6A44); $0.pants = C8(0x2A4A30); $0.coat = C8(0xF4F6F8); $0.trim = C8(0x4CC060); $0.hat = .surgical; $0.hatColor = C8(0x4CC060); $0.badge = C8(0xF2CF55); $0.held = .syringeGun; $0.mask = C8(0x9AE0A8) }
         }
         let a = vary(L), b = vary(L)
@@ -497,8 +501,9 @@ enum PeopleArt {
             c.hline(9, 22, 11, L.hatColor.shade(0.8)); c.hline(12, 19, 8, L.hatColor.shade(1.2))
         case .helmet:
             c.rect(10, 6, 12, 9, L.hatColor); c.erase(10, 6); c.erase(21, 6)
-            if dir == 0 { c.rect(11, 12, 10, 3, C8(0x3A6EA8)); c.hline(12, 19, 12, C8(0x8CC8F0)) }
-            if side { c.rect(17, 12, 5, 3, C8(0x3A6EA8)) }
+            let vz = L.visor ?? C8(0x3A6EA8)
+            if dir == 0 { c.rect(11, 12, 10, 3, vz); c.hline(12, 19, 12, L.visor.map { $0.shade(1.4) } ?? C8(0x8CC8F0)) }
+            if side { c.rect(17, 12, 5, 3, vz) }
             c.hline(12, 19, 7, L.hatColor.shade(1.25))
         case .cap:
             c.rect(10, 7, 12, 4, L.hatColor); c.erase(10, 7); c.erase(21, 7)
