@@ -39,7 +39,8 @@ final class AppState: ObservableObject {
             audio?.setVolumes(master: st.master, sfx: st.sfx, ambience: st.ambience, music: st.music)
             audio?.setMusic(game.music)
             // the stick only steers during play
-            if game.phase != .playing || game.settingsOpen { TouchInput.origin = nil; TouchInput.thumb = nil }
+            let steering = game.phase == .minigame && game.minigame?.game.touchScheme == .stick
+            if (game.phase != .playing && !steering) || game.settingsOpen { TouchInput.origin = nil; TouchInput.thumb = nil }
         }
     }
 }
@@ -115,6 +116,13 @@ final class TouchGameView: MTKView {
                     case .upDown: if v.y < size.y * 0.5 { TouchInput.up = true } else { TouchInput.down = true }
                     case .leftRight: if v.x < size.x * 0.5 { TouchInput.left = true } else { TouchInput.right = true }
                     case .point: Pointer.shared.update(v, moved: true, clicked: true)
+                    case .stick:
+                        // the same floating stick as walking: the finger never hides what it steers
+                        if stickTouch == nil {
+                            gameTouches.removeLast()
+                            TouchInput.hold = !gameTouches.isEmpty
+                            stickTouch = t; TouchInput.origin = v; TouchInput.thumb = v
+                        }
                     }
                     continue
                 }

@@ -75,12 +75,13 @@ enum Micro: Int, CaseIterable {
         }
     }
     /// How a finger plays it: a tap anywhere, a tap on one half of the screen, or touching the spot itself.
-    enum TouchScheme { case tap, upDown, leftRight, point }
+    enum TouchScheme { case tap, upDown, leftRight, point, stick }
     var touchScheme: TouchScheme {
         switch self {
         case .shaker, .cards: .upDown
         case .lift: .leftRight
-        case .whack, .catchLunch, .mop: .point
+        case .whack: .point
+        case .catchLunch, .mop: .stick
         default: .tap
         }
     }
@@ -89,7 +90,7 @@ enum Micro: Int, CaseIterable {
         case .slide: "Tap to stop the drink on the coaster"
         case .shaker: "Tap TOP, BOTTOM, TOP, BOTTOM to shake"
         case .pour: "Tap to pour, tap again at the line"
-        case .catchLunch: "Drag the tray under the lunch"
+        case .catchLunch: "Slide a thumb anywhere to move the tray"
         case .chop: "Tap as each mark passes the knife"
         case .pancakes: "Tap to flip each pancake when golden"
         case .rhythm: "Tap as each note hits the ring"
@@ -99,7 +100,7 @@ enum Micro: Int, CaseIterable {
         case .candles: "Tap when the taper is over a candle"
         case .bell: "Tap as the rope hits the bottom"
         case .vending: "Mash the screen to shake it loose"
-        case .mop: "Drag the mop over every spill"
+        case .mop: "Slide a thumb anywhere to steer the mop"
         case .coffee: "Tap to sip. Stop when the boss looks"
         case .lift: "Tap LEFT, RIGHT, LEFT, RIGHT to lift"
         case .treadmill: "Hold to run, let go to ease: stay green"

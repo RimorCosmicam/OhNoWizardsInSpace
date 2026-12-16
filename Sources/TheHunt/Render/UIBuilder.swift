@@ -185,6 +185,8 @@ final class UIBuilder {
             frame(px, py, 26, 26, fill: V4(0.06, 0.07, 0.1, 0.85), line: border)
             rect(px + 8, py + 7, 3, 12, text); rect(px + 15, py + 7, 3, 12, text)
             hits.append((V4(px - 4, py - 4, 34, 34), 901))
+        }
+        if g.phase == .playing || g.phase == .minigame {
             // the floating stick: a ring of pixels and a thumb nub
             if let o = TouchInput.origin, let t = TouchInput.thumb {
                 let r = TouchInput.stickRadius
