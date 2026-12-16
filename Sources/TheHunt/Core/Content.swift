@@ -1,4 +1,8 @@
+#if canImport(simd)
 import simd
+#else
+import Foundation
+#endif
 
 // MARK: - Sound events (synthesised by the platform layer)
 

@@ -18,16 +18,21 @@ jobs:
       - name: look
         shell: pwsh
         run: |
-          echo "SDKROOT=$env:SDKROOT"
-          Get-ChildItem -Directory "$env:SDKROOT\usr\lib" | Select-Object Name
-          Get-ChildItem -Recurse "$env:SDKROOT\usr\lib\swift_static" -Filter *.lib -ErrorAction SilentlyContinue | Select-Object -First 40 FullName
-          Get-ChildItem -Recurse "$env:LOCALAPPDATA\Programs\Swift" -Filter "*.lib" -ErrorAction SilentlyContinue | Where-Object FullName -like "*static*" | Select-Object -First 20 FullName
-          Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Platforms" -ErrorAction SilentlyContinue
+          Get-ChildItem "$env:SDKROOT\.." | Select-Object Name
+          Get-ChildItem -Recurse "$env:SDKROOT\..\WindowsExperimental.sdk\usr\lib" -Filter *.lib -ErrorAction SilentlyContinue | Select-Object -First 60 FullName
       - name: static
         shell: pwsh
         working-directory: winprobe
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $db = Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
-          swiftc -O -static-stdlib Sources\Probe\main.swift -o P1.exe -Xlinker opengl32.lib -Xlinker winmm.lib 2>&1 | Select-Object -Last 30
-          if (Test-Path P1.exe) { & $db.FullName /dependents P1.exe | Select-String "dll"; (Get-Item P1.exe).Length }
+          $X = "$env:SDKROOT\..\WindowsExperimental.sdk"
+          swift build -c release --scratch-path S3 -Xswiftc -sdk -Xswiftc "$X" -Xswiftc -static-stdlib -Xcc -Ddispatch_STATIC -Xcc -static-libclosure -Xlinker opengl32.lib -Xlinker winmm.lib 2>&1 | Select-Object -Last 25
+          if (Test-Path S3\release\Probe.exe) {
+            & $db.FullName /dependents S3\release\Probe.exe | Select-String "dll"
+            (Get-Item S3\release\Probe.exe).Length
+            mkdir C:\iso; copy S3\release\Probe.exe C:\iso\
+            $env:PATH = "C:\Windows\System32;C:\Windows"
+            C:\iso\Probe.exe
+            echo "exit=$LASTEXITCODE"
+          }

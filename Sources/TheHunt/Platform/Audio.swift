@@ -1,5 +1,28 @@
+#if canImport(AVFoundation)
 import AVFoundation
 import os
+#elseif os(Windows)
+import WinSDK
+import Foundation
+#endif
+
+/// A tiny lock the audio thread can try without blocking (os_unfair_lock on Apple, an SRW lock on Windows).
+final class TinyLock {
+    #if canImport(os)
+    private let p: UnsafeMutablePointer<os_unfair_lock>
+    init() { p = .allocate(capacity: 1); p.initialize(to: os_unfair_lock()) }
+    func lock() { os_unfair_lock_lock(p) }
+    func tryLock() -> Bool { os_unfair_lock_trylock(p) }
+    func unlock() { os_unfair_lock_unlock(p) }
+    #elseif os(Windows)
+    private let p: UnsafeMutablePointer<SRWLOCK>
+    init() { p = .allocate(capacity: 1); p.initialize(to: SRWLOCK()); InitializeSRWLock(p) }
+    func lock() { AcquireSRWLockExclusive(p) }
+    func tryLock() -> Bool { TryAcquireSRWLockExclusive(p) != 0 }
+    func unlock() { ReleaseSRWLockExclusive(p) }
+    #endif
+    deinit { p.deallocate() }
+}
 
 /// A tiny procedural synthesizer: station ambience (hum, vents, sirens) and one-shot spell/impact sounds.
 /// No audio files: everything is oscillators, noise and envelopes.
@@ -24,7 +47,7 @@ final class SynthAudio {
         var phase: Double = 0
     }
 
-    private final class State {
+    fileprivate final class State {
         var voices = [Voice](repeating: Voice(), count: 48)
         var pending: [Voice] = []
         var rngState: UInt32 = 0x1234_5678
@@ -41,17 +64,79 @@ final class SynthAudio {
         var nextSpec: MusicSpec?
         var specDirty = false
         var bandCalls: [Int] = []      // 0 lick, 1 choir call, 2 choir answer
+        var outVolume: Double = 0.2    // master, where there is no system mixer to apply it
     }
 
+    #if canImport(AVFoundation)
     private let engine = AVAudioEngine()
-    private let state = State()
-    private let lock: UnsafeMutablePointer<os_unfair_lock>
     private var node: AVAudioSourceNode?
+    #elseif os(Windows)
+    private var out: WaveOut?
+    #endif
+    private let state = State()
+    private let lock = TinyLock()
     private var rng = RNG(seed: 99)
 
+    /// Mixes `frames` mono samples into `out`. Runs on the audio thread.
+    fileprivate static func render(_ st: State, _ lk: TinyLock, _ out: UnsafeMutablePointer<Float>, _ frames: Int, _ sr: Double) {
+        if lk.tryLock() {
+            for v in st.pending {
+                if let slot = st.voices.firstIndex(where: { !$0.active }) { st.voices[slot] = v }
+            }
+            st.pending.removeAll(keepingCapacity: true)
+            if st.specDirty {
+                st.specDirty = false
+                if st.nextSpec?.id != st.band.spec?.id { st.band.start(st.nextSpec) }
+                else if let ns = st.nextSpec { st.band.setIntensity(ns.intensity) }
+            }
+            for c in st.bandCalls { if c == 0 { st.band.lick() } else if c == 1 { st.band.choirCall() } else { st.band.choirAnswer() } }
+            st.bandCalls.removeAll(keepingCapacity: true)
+            lk.unlock()
+        }
+        let dt = 1.0 / sr
+        for n in 0..<frames {
+            st.time += dt
+            st.siren += (st.sirenTarget - st.siren) * 0.0005
+            st.meltdown += (st.meltdownTarget - st.meltdown) * 0.0005
+            st.rngState ^= st.rngState << 13; st.rngState ^= st.rngState >> 17; st.rngState ^= st.rngState << 5
+            let white = Double(st.rngState) / Double(UInt32.max) * 2 - 1
+
+            // Ambience: reactor hum + air vents
+            st.humPhase += 55 * dt
+            st.hum2Phase += 110.4 * dt
+            var amb = sin(2 * .pi * st.humPhase) * 0.035 + sin(2 * .pi * st.hum2Phase) * 0.018
+            st.ventLP += 0.015 * (white - st.ventLP)
+            st.ventLP2 += 0.05 * (st.ventLP - st.ventLP2)
+            amb += st.ventLP2 * (0.22 + 0.08 * sin(st.time * 0.37))
+            // Siren: sweeping two-tone
+            if st.siren > 0.001 {
+                let f = 520 + 260 * sin(2 * .pi * 0.7 * st.time)
+                st.sirenPhase += f * dt
+                let tri = abs(st.sirenPhase.truncatingRemainder(dividingBy: 1) * 4 - 2) - 1
+                amb += tri * 0.05 * st.siren
+            }
+            // Meltdown klaxon
+            if st.meltdown > 0.001 {
+                let on = st.time.truncatingRemainder(dividingBy: 1.0) < 0.5
+                let f: Double = on ? 330 : 247
+                let sq: Double = sin(2 * .pi * f * st.time) > 0 ? 1 : -1
+                amb += sq * 0.035 * st.meltdown
+            }
+
+            var s = 0.0
+            // One-shot voices
+            for i in st.voices.indices where st.voices[i].active { s += SynthAudio.render(&st.voices[i], white: white, dt: dt) }
+            // The band
+            let band = st.band!
+            band.gain += ((band.spec != nil ? 1.0 : 0.0) - band.gain) * 0.00006
+            let m = band.render(white: white)
+            s += m * band.gain * st.music * SynthAudio.musicTrim
+            out[n] = Float(tanh((s * st.sfx + amb * st.ambience) * st.master))
+        }
+    }
+
     init?() {
-        lock = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
-        lock.initialize(to: os_unfair_lock())
+        #if canImport(AVFoundation)
         let out = engine.outputNode.inputFormat(forBus: 0)
         let sr = out.sampleRate > 0 ? out.sampleRate : 48_000
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 1) else { return nil }
@@ -60,60 +145,7 @@ final class SynthAudio {
         let node = AVAudioSourceNode(format: format) { _, _, frameCount, abl -> OSStatus in
             let buffers = UnsafeMutableAudioBufferListPointer(abl)
             guard let out = buffers[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
-            if os_unfair_lock_trylock(lk) {
-                for v in st.pending {
-                    if let slot = st.voices.firstIndex(where: { !$0.active }) { st.voices[slot] = v }
-                }
-                st.pending.removeAll(keepingCapacity: true)
-                if st.specDirty {
-                    st.specDirty = false
-                    if st.nextSpec?.id != st.band.spec?.id { st.band.start(st.nextSpec) }
-                    else if let ns = st.nextSpec { st.band.setIntensity(ns.intensity) }
-                }
-                for c in st.bandCalls { if c == 0 { st.band.lick() } else if c == 1 { st.band.choirCall() } else { st.band.choirAnswer() } }
-                st.bandCalls.removeAll(keepingCapacity: true)
-                os_unfair_lock_unlock(lk)
-            }
-            let dt = 1.0 / sr
-            for n in 0..<Int(frameCount) {
-                st.time += dt
-                st.siren += (st.sirenTarget - st.siren) * 0.0005
-                st.meltdown += (st.meltdownTarget - st.meltdown) * 0.0005
-                st.rngState ^= st.rngState << 13; st.rngState ^= st.rngState >> 17; st.rngState ^= st.rngState << 5
-                let white = Double(st.rngState) / Double(UInt32.max) * 2 - 1
-
-                // Ambience: reactor hum + air vents
-                st.humPhase += 55 * dt
-                st.hum2Phase += 110.4 * dt
-                var amb = sin(2 * .pi * st.humPhase) * 0.035 + sin(2 * .pi * st.hum2Phase) * 0.018
-                st.ventLP += 0.015 * (white - st.ventLP)
-                st.ventLP2 += 0.05 * (st.ventLP - st.ventLP2)
-                amb += st.ventLP2 * (0.22 + 0.08 * sin(st.time * 0.37))
-                // Siren: sweeping two-tone
-                if st.siren > 0.001 {
-                    let f = 520 + 260 * sin(2 * .pi * 0.7 * st.time)
-                    st.sirenPhase += f * dt
-                    let tri = abs(st.sirenPhase.truncatingRemainder(dividingBy: 1) * 4 - 2) - 1
-                    amb += tri * 0.05 * st.siren
-                }
-                // Meltdown klaxon
-                if st.meltdown > 0.001 {
-                    let on = st.time.truncatingRemainder(dividingBy: 1.0) < 0.5
-                    let f: Double = on ? 330 : 247
-                    let sq: Double = sin(2 * .pi * f * st.time) > 0 ? 1 : -1
-                    amb += sq * 0.035 * st.meltdown
-                }
-
-                var s = 0.0
-                // One-shot voices
-                for i in st.voices.indices where st.voices[i].active { s += SynthAudio.render(&st.voices[i], white: white, dt: dt) }
-                // The band
-                let band = st.band!
-                band.gain += ((band.spec != nil ? 1.0 : 0.0) - band.gain) * 0.00006
-                let m = band.render(white: white)
-                s += m * band.gain * st.music * SynthAudio.musicTrim
-                out[n] = Float(tanh((s * st.sfx + amb * st.ambience) * st.master))
-            }
+            SynthAudio.render(st, lk, out, Int(frameCount), sr)
             for b in 1..<buffers.count {
                 if let d = buffers[b].mData { memcpy(d, out, Int(frameCount) * MemoryLayout<Float>.size) }
             }
@@ -124,16 +156,27 @@ final class SynthAudio {
         engine.connect(node, to: engine.mainMixerNode, format: format)
         engine.mainMixerNode.outputVolume = 0.2
         do { try engine.start() } catch { return nil }
-    }
-
-    deinit {
-        engine.stop()
-        lock.deallocate()
+        #elseif os(Windows)
+        let sr = 48_000.0
+        state.band = Band(sampleRate: sr)
+        let st = state, lk = lock
+        // the Mac's mixer applies the master volume after the synth; here it scales the samples
+        guard let wo = WaveOut(sampleRate: Int(sr), fill: { buf, n in
+            SynthAudio.render(st, lk, buf, n, sr)
+            let m = Float(st.outVolume)
+            for i in 0..<n { buf[i] *= m }
+        }) else { return nil }
+        out = wo
+        #endif
     }
 
     /// Volumes are 0...1. Master drives the mixer output; sfx/ambience scale their buses.
     func setVolumes(master: Float, sfx: Float, ambience: Float, music: Float) {
+        #if canImport(AVFoundation)
         engine.mainMixerNode.outputVolume = master
+        #else
+        state.outVolume = Double(master)
+        #endif
         state.music = Double(music)
         state.sfx = Double(sfx)
         state.ambience = Double(ambience)
@@ -184,21 +227,21 @@ final class SynthAudio {
 
     /// What the band should be playing (nil: fade out). Same id: only the intensity follows.
     func setMusic(_ spec: MusicSpec?) {
-        os_unfair_lock_lock(lock)
+        lock.lock()
         if spec != state.nextSpec || (spec?.id != state.band.spec?.id) { state.nextSpec = spec; state.specDirty = true }
-        os_unfair_lock_unlock(lock)
+        lock.unlock()
     }
 
     private func pushBand(_ c: Int) {
-        os_unfair_lock_lock(lock)
+        lock.lock()
         state.bandCalls.append(c)
-        os_unfair_lock_unlock(lock)
+        lock.unlock()
     }
 
     private func push(_ vs: [Voice]) {
-        os_unfair_lock_lock(lock)
+        lock.lock()
         state.pending.append(contentsOf: vs)
-        os_unfair_lock_unlock(lock)
+        lock.unlock()
     }
 
     private func v(_ wave: Int, _ f0: Double, _ f1: Double, _ dur: Double, vol: Double, noise: Double = 0, lp: Double = 1,

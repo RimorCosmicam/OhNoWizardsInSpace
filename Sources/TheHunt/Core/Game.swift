@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(simd)
 import simd
+#endif
 
 /// All gameplay state and simulation, including the front-end menus. Platform-agnostic.
 final class Game {
