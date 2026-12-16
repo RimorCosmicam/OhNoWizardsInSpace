@@ -8,7 +8,14 @@ let package = Package(
         .executableTarget(
             name: "TheHunt",
             path: "Sources/TheHunt",
-            swiftSettings: [.unsafeFlags(["-Ounchecked"], .when(configuration: .release))]
+            swiftSettings: [.unsafeFlags(["-Ounchecked"], .when(configuration: .release))],
+            linkerSettings: [
+                .linkedLibrary("opengl32", .when(platforms: [.windows])),
+                .linkedLibrary("winmm", .when(platforms: [.windows])),
+                .linkedLibrary("user32", .when(platforms: [.windows])),
+                .linkedLibrary("gdi32", .when(platforms: [.windows])),
+                .linkedLibrary("dwmapi", .when(platforms: [.windows])),
+            ]
         )
     ]
 )

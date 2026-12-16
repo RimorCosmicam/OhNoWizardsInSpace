@@ -1,4 +1,6 @@
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 import Foundation
 
 /// 8-bit RGBA colour used by the CPU pixel painter.
@@ -183,6 +185,7 @@ final class Atlas {
     }
     func dims(_ i: Int) -> V2 { V2(Float(frames[i].w), Float(frames[i].h)) }
 
+    #if canImport(CoreGraphics)
     /// CGImage of one frame (for SwiftUI menus).
     func cgImage(_ i: Int) -> CGImage? {
         let f = frames[i]
@@ -201,6 +204,7 @@ final class Atlas {
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
+    #endif
 }
 
 extension PixelCanvas {

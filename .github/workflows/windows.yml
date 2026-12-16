@@ -1,38 +1,62 @@
-name: Windows probe
+name: Windows EXE
+
 on:
   push:
     branches: [windows]
+  workflow_dispatch:
+
 jobs:
-  probe:
+  exe:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        v: [{b: swift-6.3-release, t: 6.3-RELEASE}]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: compnerd/gha-setup-swift@main
         with:
-          swift-version: ${{ matrix.v.b }}
-          swift-build: ${{ matrix.v.t }}
-      - name: look
+          swift-version: swift-6.3-release
+          swift-build: 6.3-RELEASE
+      - name: Icon and version resource
         shell: pwsh
         run: |
-          Get-ChildItem "$env:SDKROOT\.." | Select-Object Name
-          Get-ChildItem -Recurse "$env:SDKROOT\..\WindowsExperimental.sdk\usr\lib" -Filter *.lib -ErrorAction SilentlyContinue | Select-Object -First 60 FullName
-      - name: static
+          $rc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter rc.exe | Where-Object FullName -like '*\x64\*' | Sort-Object FullName | Select-Object -Last 1
+          Push-Location windows; & $rc.FullName /nologo /fo app.res app.rc; Pop-Location
+          if (!(Test-Path windows\app.res)) { exit 1 }
+      - name: Build (Swift runtime linked in)
         shell: pwsh
-        working-directory: winprobe
         run: |
+          $X = (Resolve-Path (Join-Path $env:SDKROOT "..\WindowsExperimental.sdk")).Path
+          swift build -c release -Xswiftc -sdk -Xswiftc "$X" -Xswiftc -static-stdlib -Xcc -Ddispatch_STATIC -Xcc -static-libclosure `
+            -Xlinker /SUBSYSTEM:WINDOWS -Xlinker /ENTRY:mainCRTStartup -Xlinker windows\app.res `
+            -Xlinker /MANIFEST:EMBED -Xlinker /MANIFESTINPUT:windows\app.manifest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $db = Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
-          $X = "$env:SDKROOT\..\WindowsExperimental.sdk"
-          swift build -c release --scratch-path S3 -Xswiftc -sdk -Xswiftc "$X" -Xswiftc -static-stdlib -Xcc -Ddispatch_STATIC -Xcc -static-libclosure -Xlinker opengl32.lib -Xlinker winmm.lib 2>&1 | Select-Object -Last 25
-          if (Test-Path S3\release\Probe.exe) {
-            & $db.FullName /dependents S3\release\Probe.exe | Select-String "dll"
-            (Get-Item S3\release\Probe.exe).Length
-            mkdir C:\iso; copy S3\release\Probe.exe C:\iso\
-            $env:PATH = "C:\Windows\System32;C:\Windows"
-            C:\iso\Probe.exe
-            echo "exit=$LASTEXITCODE"
-          }
+          & $db.FullName /dependents .build\release\TheHunt.exe | Select-String "\.dll" | ForEach-Object { $_.Line.Trim() }
+          (Get-Item .build\release\TheHunt.exe).Length
+          mkdir out; copy .build\release\TheHunt.exe "out\Wizards in Space.exe"
+      - name: Self-test on software OpenGL (Mesa llvmpipe)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir test; copy "out\Wizards in Space.exe" test\game.exe
+          $a = gh release view -R pal1000/mesa-dist-win --json assets -q '.assets[].name' | Where-Object { $_ -like 'mesa3d-*-release-msvc.7z' } | Select-Object -First 1
+          gh release download -R pal1000/mesa-dist-win -p $a -D mesa
+          7z x "mesa\$a" -omesa\x > $null
+          copy mesa\x\x64\*.dll test\
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $p = Start-Process -FilePath test\game.exe -ArgumentList "--selftest", "test\shot" -Wait -NoNewWindow -PassThru -RedirectStandardOutput test\out.txt -RedirectStandardError test\err.txt
+          Get-Content test\out.txt; Get-Content test\err.txt
+          "exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Wizards-in-Space-exe
+          path: out/Wizards in Space.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-shots
+          path: test/*.bmp

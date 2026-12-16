@@ -1,5 +1,7 @@
+#if canImport(CoreText)
 import CoreGraphics
 import CoreText
+#endif
 import Foundation
 
 /// A pixel font rasterised once into the atlas (no anti-aliasing).
@@ -206,8 +208,10 @@ final class ArtBank {
             font = ArtBank.pixelFont(into: a)
             bigFont = ArtBank.pixelFont(into: a, bold: true)
         } else {
+            #if canImport(CoreText)
             font = ArtBank.rasterFont(name: ArtBank.fontName, size: 10, into: a)
             bigFont = ArtBank.rasterFont(name: ArtBank.fontName, size: 10, into: a, bold: true)
+            #endif
         }
     }
 
@@ -215,7 +219,7 @@ final class ArtBank {
 
     /// Monaco is Mac-only, and any system font rasterized this small on iOS loses strokes: iOS uses the
     /// hand-drawn pixel font instead (same 6x14 grid, so every layout stays put).
-    #if os(iOS)
+    #if os(iOS) || os(Windows)
     nonisolated(unsafe) static var fontName = "pixel"
     #else
     nonisolated(unsafe) static var fontName = "Monaco"
@@ -240,6 +244,7 @@ final class ArtBank {
         return pf
     }
 
+    #if canImport(CoreText)
     private static func rasterFont(name: String, size: CGFloat, into atlas: Atlas, bold: Bool = false) -> PixelFont {
         var pf = PixelFont()
         let font = CTFontCreateWithName(name as CFString, size, nil)
@@ -274,4 +279,5 @@ final class ArtBank {
         }
         return pf
     }
+    #endif
 }
