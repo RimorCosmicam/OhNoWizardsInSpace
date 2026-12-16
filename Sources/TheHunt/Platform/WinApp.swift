@@ -177,8 +177,11 @@ enum WinApp {
                 TranslateMessage(&msg)
                 DispatchMessageW(&msg)
             }
+            let start = now()
             frame()
             if IsIconic(win) { Sleep(16) }
+            // some drivers ignore vsync: never spin faster than 240 fps
+            else if now() - start < 1.0 / 240 { Sleep(DWORD(max(0, Int((1.0 / 240 - (now() - start)) * 1000)))) }
         }
     }
 
@@ -329,6 +332,11 @@ enum WinApp {
             return 0
         case WM_ERASEBKGND:
             return 1
+        case 0x02E0:                                                   // WM_DPICHANGED: take the size Windows suggests
+            if !fullscreen, let r = UnsafePointer<RECT>(bitPattern: Int(lParam))?.pointee {
+                SetWindowPos(w, nil, r.left, r.top, r.right - r.left, r.bottom - r.top, UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+            }
+            return 0
         case WM_KILLFOCUS:
             Keyboard.shared.reset()
             Pointer.down = false
