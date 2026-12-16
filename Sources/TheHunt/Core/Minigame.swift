@@ -74,6 +74,41 @@ enum Micro: Int, CaseIterable {
         case .roulette: "SPIN!"
         }
     }
+    /// How a finger plays it: a tap anywhere, a tap on one half of the screen, or touching the spot itself.
+    enum TouchScheme { case tap, upDown, leftRight, point }
+    var touchScheme: TouchScheme {
+        switch self {
+        case .shaker, .cards: .upDown
+        case .lift: .leftRight
+        case .whack, .catchLunch, .mop: .point
+        default: .tap
+        }
+    }
+    var touchHint: String {
+        switch self {
+        case .slide: "Tap to stop the drink on the coaster"
+        case .shaker: "Tap TOP, BOTTOM, TOP, BOTTOM to shake"
+        case .pour: "Tap to pour, tap again at the line"
+        case .catchLunch: "Drag the tray under the lunch"
+        case .chop: "Tap as each mark passes the knife"
+        case .pancakes: "Tap to flip each pancake when golden"
+        case .rhythm: "Tap as each note hits the ring"
+        case .claw: "Tap to drop the claw. Plush is best"
+        case .whack: "Tap whoever pops up"
+        case .choir: "Listen, then tap the same beats back"
+        case .candles: "Tap when the taper is over a candle"
+        case .bell: "Tap as the rope hits the bottom"
+        case .vending: "Mash the screen to shake it loose"
+        case .mop: "Drag the mop over every spill"
+        case .coffee: "Tap to sip. Stop when the boss looks"
+        case .lift: "Tap LEFT, RIGHT, LEFT, RIGHT to lift"
+        case .treadmill: "Hold to run, let go to ease: stay green"
+        case .punch: "Tap when the bag swings right up close"
+        case .slots: "Tap to stop each reel. 7s pay best"
+        case .cards: "Tap TOP if higher, BOTTOM if lower"
+        case .roulette: "Tap to stop the wheel"
+        }
+    }
     var hint: String {
         switch self {
         case .slide: "Press SPACE (or click) to stop the drink on the coaster"
@@ -175,7 +210,7 @@ struct Minigame {
     var won = ""                  // what the prize actually paid, for the reward card
 
     var verb: String { game.verb }
-    var hint: String { game.hint }
+    var hint: String { TouchInput.enabled ? game.touchHint : game.hint }
     var duration: Float { game.duration }
     static let tierName = ["MISS", "BRONZE", "SILVER", "GOLD!"]
     static let slotSymbols = 5     // 0 is the seven

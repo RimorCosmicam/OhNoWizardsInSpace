@@ -663,6 +663,63 @@ final class UIBuilder {
         centered(tall ? "Tap a wizard, tap again to pick" : "Arrows / click to choose   Enter to confirm   Esc to go back", cx, view.y - 16, dimText)
     }
 
+    /// Touch microgames played on halves of the screen: a big tag on each side of the panel, the one it wants next lit.
+    private func touchZones(_ g: Game, _ mg: Minigame, _ px: Float, _ py: Float, _ pw: Float, _ ph: Float) {
+        let scheme = mg.game.touchScheme
+        guard scheme == .upDown || scheme == .leftRight else { return }
+        // shaker and bench press alternate (k says which comes next); cards take either
+        let next: Int? = mg.game == .cards ? nil : mg.k
+        let pulse = Float(0.75 + 0.25 * sin(g.clock * 8))
+        let names = mg.game == .cards ? ["HIGHER", "LOWER"] : (scheme == .upDown ? ["UP", "DOWN"] : ["LEFT", "RIGHT"])
+        let tw = min(130, (pw / 2 - 8).rounded()), th: Float = 26
+        for side in 0..<2 {
+            let lit = next == nil || next == side
+            let x: Float, y: Float, dir: Int
+            if scheme == .upDown {
+                x = (px + pw / 2 - tw / 2).rounded()
+                y = side == 0 ? max(4, py - th - 8) : min(view.y - th - 4, py + ph + 8)
+                dir = side
+            } else {
+                x = side == 0 ? px + 4 : px + pw - tw - 4
+                y = min(view.y - th - 4, py + ph + 8)
+                dir = side == 0 ? 2 : 3
+            }
+            let line = lit ? gold * V4(1, 1, 1, pulse) : border
+            frame(x, y, tw, th, fill: lit ? V4(0.2, 0.16, 0.06, 0.95) : V4(0.06, 0.07, 0.1, 0.9), line: line)
+            let col = lit ? gold * V4(1, 1, 1, pulse) : dimText
+            let lw = width(names[side])
+            let total = 7 + 6 + lw
+            let ax = (x + tw / 2 - total / 2).rounded()
+            pixelArrow(dir >= 2 ? ax : ax + 3, y + th / 2 - (dir >= 2 ? 0 : 3), dir, col)
+            label(names[side], ax + 13, y + (th - 8) / 2 - 1, col)
+        }
+        _ = (px, py)
+    }
+
+    /// A chunky 7-pixel arrow, one pixel row at a time with a dark outline. dir: 0 up, 1 down, 2 left, 3 right.
+    private func pixelArrow(_ x: Float, _ y: Float, _ dir: Int, _ c: V4) {
+        let shadow = V4(0, 0, 0, 0.7)
+        for pass in 0..<2 {
+            let col = pass == 0 ? shadow : c, o: Float = pass == 0 ? 1 : 0
+            for i in 0..<4 {
+                let len = Float(2 * i + 1), d = Float(i)
+                switch dir {
+                case 0: rect(x - d + o, y + d + o, len, 1, col)
+                case 1: rect(x - d + o, y + 6 - d + o, len, 1, col)
+                case 2: rect(x + d + o, y - d + o, 1, len, col)
+                default: rect(x + 6 - d + o, y - d + o, 1, len, col)
+                }
+            }
+            // the shaft
+            switch dir {
+            case 0: rect(x - 1 + o, y + 4 + o, 3, 3, col)
+            case 1: rect(x - 1 + o, y + o, 3, 3, col)
+            case 2: rect(x + 4 + o, y - 1 + o, 3, 3, col)
+            default: rect(x + o, y - 1 + o, 3, 3, col)
+            }
+        }
+    }
+
     /// A screen's title: big, or smaller when it would run into the Back button.
     private func screenTitle(_ s: String, _ g: Game) {
         let cx = (view.x / 2).rounded()
@@ -1594,6 +1651,7 @@ final class UIBuilder {
             rect(sx, sy + sh + 4, (sw * k).rounded(), 1, V4(1, 1, 1, 0.3))
         }
         centered(mg.hint, px + pw / 2, py + ph - 19, dimText)
+        if TouchInput.enabled && mg.stage == 1 { touchZones(g, mg, px, py, pw, ph) }
         if mg.msgT > 0 && mg.stage == 1 {
             let c = ["PERFECT", "GOLD!", "YUM", "NICE", "JACKPOT", "PLUSH CARP!", "SPOTLESS", "LIT", "BONK"].contains(mg.msg) ? gold
                 : (["MISS", "MISSED", "CRASH", "OFF KEY", "WOBBLE", "CAUGHT!", "WHIFF", "PFFT", "THUNK", "BURNT", "RAW", "SPLASH", "OVERFLOW", "WRONG", "AIRBALL"].contains(mg.msg) ? V4(1, 0.4, 0.35, 1) : text)

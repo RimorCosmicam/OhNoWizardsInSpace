@@ -124,6 +124,9 @@ final class InputCollector {
         if TouchInput.confirm { f.confirm = true; TouchInput.confirm = false }
         if TouchInput.left { f.left = true; TouchInput.left = false }
         if TouchInput.right { f.right = true; TouchInput.right = false }
+        if TouchInput.up { f.up = true; TouchInput.up = false }
+        if TouchInput.down { f.down = true; TouchInput.down = false }
+        if TouchInput.hold { f.hold = true }
         MainActor.assumeIsolated { Pointer.shared.drain(into: &f) }
         if f.mouseDown { f.hold = true }
         return f
@@ -178,6 +181,10 @@ enum TouchInput {
     nonisolated(unsafe) static var confirm = false
     nonisolated(unsafe) static var left = false
     nonisolated(unsafe) static var right = false
+    nonisolated(unsafe) static var up = false
+    nonisolated(unsafe) static var down = false
+    /// A finger is down on a microgame (HOLD, for the treadmill).
+    nonisolated(unsafe) static var hold = false
 
     /// Stick direction, game axes (y up), length 0...1.
     static var move: V2 {

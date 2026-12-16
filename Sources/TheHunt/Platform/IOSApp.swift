@@ -51,6 +51,8 @@ final class TouchGameView: MTKView {
     private var stickTouch: UITouch?
     private var pointerTouch: UITouch?
     private var pointerStart = V2.zero, pointerDragged = false
+    /// Fingers playing a microgame (not the menu pointer): held down = HOLD, and in point games they steer.
+    private var gameTouches: [UITouch] = []
 
     override init(frame: CGRect, device: MTLDevice?) {
         super.init(frame: frame, device: device)
@@ -103,10 +105,18 @@ final class TouchGameView: MTKView {
                     TouchInput.blink = true
                 }
             } else {
-                if game.phase == .minigame {
-                    // lounge games: a tap is SPACE, and its side of the screen is LEFT / RIGHT
-                    TouchInput.confirm = true
-                    if v.x < renderer.virtualSize.x * 0.5 { TouchInput.left = true } else { TouchInput.right = true }
+                if game.phase == .minigame, let mg = game.minigame, mg.stage == 1 {
+                    // a microgame in play: each tap counts once, as that game wants it
+                    gameTouches.append(t)
+                    TouchInput.hold = true
+                    let size = renderer.virtualSize
+                    switch mg.game.touchScheme {
+                    case .tap: TouchInput.confirm = true
+                    case .upDown: if v.y < size.y * 0.5 { TouchInput.up = true } else { TouchInput.down = true }
+                    case .leftRight: if v.x < size.x * 0.5 { TouchInput.left = true } else { TouchInput.right = true }
+                    case .point: Pointer.shared.update(v, moved: true, clicked: true)
+                    }
+                    continue
                 }
                 pointerDown(t, v)
             }
@@ -125,6 +135,8 @@ final class TouchGameView: MTKView {
                     TouchInput.origin = v
                 }
                 TouchInput.thumb = v
+            } else if gameTouches.contains(where: { $0 === t }) {
+                if game?.minigame?.game.touchScheme == .point { Pointer.shared.update(v, moved: true, clicked: false) }
             } else if t === pointerTouch {
                 if (v - pointerStart).length > 8 { pointerDragged = true }
                 Pointer.shared.update(v, moved: false, clicked: false)
@@ -135,6 +147,10 @@ final class TouchGameView: MTKView {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             if t === stickTouch { stickTouch = nil; TouchInput.origin = nil; TouchInput.thumb = nil }
+            if let i = gameTouches.firstIndex(where: { $0 === t }) {
+                gameTouches.remove(at: i)
+                TouchInput.hold = !gameTouches.isEmpty
+            }
             if t === pointerTouch {
                 // a tap counts when the finger lifts, and only if it didn't drag a list
                 pointerTouch = nil
