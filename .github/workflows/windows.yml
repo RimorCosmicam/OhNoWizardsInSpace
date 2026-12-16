@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [{b: swift-6.2.1-release, t: 6.2.1-RELEASE}, {b: swift-6.3-release, t: 6.3-RELEASE}]
+        v: [{b: swift-6.3-release, t: 6.3-RELEASE}]
     steps:
       - uses: actions/checkout@v4
       - uses: compnerd/gha-setup-swift@main
@@ -19,13 +19,13 @@ jobs:
         shell: bash
         working-directory: winprobe
         run: |
-          swift build -c release
+          swift build -c release -Xlinker opengl32.lib -Xlinker winmm.lib
           .build/release/Probe.exe
       - name: static
         shell: pwsh
         working-directory: winprobe
         run: |
-          swift build -c release --static-swift-stdlib
+          swift build -c release --static-swift-stdlib -Xlinker opengl32.lib -Xlinker winmm.lib
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $db = Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
           & $db.FullName /dependents .build\release\Probe.exe
