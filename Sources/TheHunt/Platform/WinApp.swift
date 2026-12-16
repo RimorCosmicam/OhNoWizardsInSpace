@@ -20,7 +20,7 @@ enum WinApp {
     static var clientW = 0, clientH = 0
     static var fullscreen = false
     static var savedPlacement = WINDOWPLACEMENT()
-    static var savedStyle: Int = 0
+    static var savedStyle: LONG_PTR = 0
     static var freq: Int64 = 1
     static var sizing = false
     static var swapInterval: (@convention(c) (Int32) -> WindowsBool)? = nil
@@ -125,7 +125,7 @@ enum WinApp {
             wc.hIcon = LoadIconW(hInst, UnsafePointer<WCHAR>(bitPattern: 1))
             wc.hIconSm = wc.hIcon
             wc.hCursor = LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: 32512))   // IDC_ARROW
-            wc.hbrBackground = HBRUSH(GetStockObject(BLACK_BRUSH))
+            wc.hbrBackground = GetStockObject(BLACK_BRUSH)?.assumingMemoryBound(to: HBRUSH__.self)
             wc.lpszClassName = cls
             RegisterClassExW(&wc)
 
@@ -255,7 +255,7 @@ enum WinApp {
             var mi = MONITORINFO()
             mi.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
             GetMonitorInfoW(MonitorFromWindow(w, DWORD(MONITOR_DEFAULTTONEAREST)), &mi)
-            SetWindowLongPtrW(w, GWL_STYLE, LONG_PTR(WS_POPUP | WS_VISIBLE))
+            SetWindowLongPtrW(w, GWL_STYLE, LONG_PTR(Int(WS_POPUP) | Int(WS_VISIBLE)))
             let r = mi.rcMonitor
             SetWindowPos(w, nil, r.left, r.top, r.right - r.left, r.bottom - r.top,
                          UINT(SWP_FRAMECHANGED | SWP_NOOWNERZORDER))
