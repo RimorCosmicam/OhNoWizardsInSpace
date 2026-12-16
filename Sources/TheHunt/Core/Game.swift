@@ -437,7 +437,7 @@ final class Game {
     // MARK: Menus
 
     var menuCount: Int {
-        if settingsOpen { return Settings.Row.allCases.count }
+        if settingsOpen { return Settings.rows.count }
         switch phase {
         case .menu:
             switch screen {
@@ -600,11 +600,19 @@ final class Game {
         selection = phase == .paused ? 1 : 1
     }
 
+    private func settingRow(_ i: Int) -> Settings.Row? {
+        let rows = Settings.rows
+        return i >= 0 && i < rows.count ? rows[i] : nil
+    }
+
     func activateSetting(_ i: Int) {
-        guard let row = Settings.Row(rawValue: i) else { return }
+        guard let row = settingRow(i) else { return }
         switch row {
         case .shake: settings.screenShake.toggle()
         case .fullscreen: settings.fullscreen.toggle()
+        case .display, .resolution, .zoom:
+            guard settings.choice(row)?.1 == true else { return }
+            settings.step(row, 1)
         case .back: closeSettings(); return
         default: return
         }
@@ -613,19 +621,23 @@ final class Game {
     }
 
     func adjustSetting(_ i: Int, _ delta: Float) {
-        guard let row = Settings.Row(rawValue: i) else { return }
+        guard let row = settingRow(i) else { return }
         if let v = settings.value(row) {
             settings.set(row, v + delta)
             play(.hit, minInterval: 0.05)
             if persist { settings.save() }
         } else if row == .shake || row == .fullscreen {
             activateSetting(i)
+        } else if let c = settings.choice(row), c.1 {
+            settings.step(row, delta > 0 ? 1 : -1)
+            play(.hit, minInterval: 0.05)
+            if persist { settings.save() }
         }
     }
 
     /// Mouse drag on a volume slider (fraction 0...1).
     func setSlider(_ i: Int, _ frac: Float) {
-        guard settingsOpen, let row = Settings.Row(rawValue: i), settings.value(row) != nil else { return }
+        guard settingsOpen, let row = settingRow(i), settings.value(row) != nil else { return }
         selection = i
         settings.set(row, frac)
         if persist { settings.save() }

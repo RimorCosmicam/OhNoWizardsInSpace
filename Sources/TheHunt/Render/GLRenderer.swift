@@ -7,6 +7,13 @@ final class GLRenderer {
     static let maxInstances = 60_000
     nonisolated(unsafe) static var shortSide: Float? = nil
     nonisolated(unsafe) static var forcedScale: Int? = nil
+    /// Auto zoom aims for about this many game pixels of height. Windows asks for a little more view than
+    /// the Mac so a 1080p screen lands on 2x (960x540) instead of a cramped 3x (640x360).
+    #if os(Windows)
+    static let targetHeight: Float = 450
+    #else
+    static let targetHeight: Float = 400
+    #endif
 
     enum Failure: Error { case shader(String), framebuffer }
 
@@ -186,7 +193,8 @@ final class GLRenderer {
     }
 
     private func draw(width: Int, height: Int, target: GLuint) {
-        let fit = PixelFit(width: width, height: height, forced: GLRenderer.forcedScale, shortSide: GLRenderer.shortSide)
+        let fit = PixelFit.zoomed(width: width, height: height, forced: GLRenderer.forcedScale, shortSide: GLRenderer.shortSide,
+                                  zoom: game.settings.zoom, targetHeight: GLRenderer.targetHeight)
         let s = fit.scale, vw = fit.virtualW, vh = fit.virtualH
         scale = s
         offset = fit.offset

@@ -369,6 +369,25 @@ struct Progress: Codable {
 
 // MARK: - Settings
 
+/// What the host window can do; the Windows host fills in its display modes at startup and the renderer
+/// reports the pixel scale "Auto" picked, so the settings panel can show real choices.
+enum DisplayCaps {
+    /// Windows: windowed / borderless / exclusive fullscreen, and a resolution list.
+    nonisolated(unsafe) static var displayModes = false
+    /// Every mode the monitor offers, smallest first (exclusive fullscreen).
+    nonisolated(unsafe) static var fullscreenSizes: [(Int, Int)] = []
+    /// Sizes that fit on the desktop work area, smallest first (windowed).
+    nonisolated(unsafe) static var windowSizes: [(Int, Int)] = []
+    /// The monitor's own resolution (borderless).
+    nonisolated(unsafe) static var desktopSize = (0, 0)
+    /// The window's client size right now.
+    nonisolated(unsafe) static var clientSize = (0, 0)
+    /// Pixel zoom: offered on desktop builds, not on phones.
+    nonisolated(unsafe) static var zoom = false
+    nonisolated(unsafe) static var autoScale = 1
+    nonisolated(unsafe) static var maxScale = 4
+}
+
 struct Settings: Codable, Equatable {
     var master: Float = 0.2
     var sfx: Float = 1.0
@@ -376,6 +395,12 @@ struct Settings: Codable, Equatable {
     var music: Float = 0.6
     var screenShake = true
     var fullscreen = false
+    /// Windows: 0 windowed, 1 borderless fullscreen, 2 exclusive fullscreen.
+    var displayMode = 0
+    /// Windowed: the client size. Exclusive fullscreen: the display mode. 0 = the desktop's own.
+    var resW = 0, resH = 0
+    /// Screen pixels per game pixel; 0 = Auto.
+    var zoom = 0
 
     init() {}
     // older settings files have no music volume: keep everything else the player chose
@@ -387,9 +412,21 @@ struct Settings: Codable, Equatable {
         music = try c.decodeIfPresent(Float.self, forKey: .music) ?? music
         screenShake = try c.decodeIfPresent(Bool.self, forKey: .screenShake) ?? screenShake
         fullscreen = try c.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? fullscreen
+        displayMode = try c.decodeIfPresent(Int.self, forKey: .displayMode) ?? (fullscreen ? 1 : 0)
+        resW = try c.decodeIfPresent(Int.self, forKey: .resW) ?? 0
+        resH = try c.decodeIfPresent(Int.self, forKey: .resH) ?? 0
+        zoom = try c.decodeIfPresent(Int.self, forKey: .zoom) ?? 0
     }
 
-    enum Row: Int, CaseIterable { case master, sfx, music, ambience, shake, fullscreen, back }
+    enum Row: Int, CaseIterable { case master, sfx, music, ambience, shake, fullscreen, display, resolution, zoom, back }
+
+    /// The rows this platform shows, in order (the selection indexes this list).
+    static var rows: [Row] {
+        var r: [Row] = [.master, .sfx, .music, .ambience, .shake]
+        r += DisplayCaps.displayModes ? [.display, .resolution] : [.fullscreen]
+        if DisplayCaps.zoom { r.append(.zoom) }
+        return r + [.back]
+    }
 
     static func label(_ r: Row) -> String {
         switch r {
@@ -399,7 +436,56 @@ struct Settings: Codable, Equatable {
         case .ambience: "Station Ambience"
         case .shake: "Screen Shake"
         case .fullscreen: "Fullscreen"
+        case .display: "Display"
+        case .resolution: "Resolution"
+        case .zoom: "Pixel Zoom"
         case .back: "Back"
+        }
+    }
+
+    static let displayNames = ["Windowed", "Borderless", "Fullscreen"]
+
+    /// The text of a choice row, and whether it can be changed right now.
+    func choice(_ r: Row) -> (String, Bool)? {
+        switch r {
+        case .display: return (Settings.displayNames[max(0, min(2, displayMode))], true)
+        case .resolution:
+            if displayMode == 1 { let d = DisplayCaps.desktopSize; return ("\(d.0)x\(d.1) (desktop)", false) }
+            let (w, h) = currentResolution
+            return ("\(w)x\(h)", resolutionOptions.count > 1)
+        case .zoom:
+            return (zoom == 0 ? "Auto (\(DisplayCaps.autoScale)x)" : "\(min(zoom, DisplayCaps.maxScale))x", true)
+        default: return nil
+        }
+    }
+
+    var resolutionOptions: [(Int, Int)] { displayMode == 2 ? DisplayCaps.fullscreenSizes : DisplayCaps.windowSizes }
+
+    var currentResolution: (Int, Int) {
+        if displayMode == 2 {
+            if resW > 0 && DisplayCaps.fullscreenSizes.contains(where: { $0 == (resW, resH) }) { return (resW, resH) }
+            return DisplayCaps.desktopSize
+        }
+        return resW > 0 ? (resW, resH) : DisplayCaps.clientSize
+    }
+
+    /// Left/right on a choice row.
+    mutating func step(_ r: Row, _ dir: Int) {
+        switch r {
+        case .display: displayMode = (displayMode + dir + 3) % 3
+        case .zoom:
+            let n = DisplayCaps.maxScale + 1                     // Auto, 1x ... max
+            zoom = (min(zoom, n - 1) + dir + n) % n
+        case .resolution:
+            let opts = resolutionOptions                          // smallest first; right = bigger
+            guard displayMode != 1, !opts.isEmpty else { return }
+            let cur = currentResolution, area = cur.0 * cur.1
+            let k: Int
+            if let i = opts.firstIndex(where: { $0 == cur }) { k = max(0, min(opts.count - 1, i + dir)) }
+            else if dir > 0 { k = opts.firstIndex { $0.0 * $0.1 > area } ?? opts.count - 1 }
+            else { k = opts.lastIndex { $0.0 * $0.1 < area } ?? 0 }
+            (resW, resH) = opts[k]
+        default: break
         }
     }
 

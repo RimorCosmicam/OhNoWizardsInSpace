@@ -490,6 +490,26 @@ enum Snapshot {
             game.progress.completed.insert(Int(value("--station") ?? "0") ?? 0)
         }
         game.debugStart(station: Int(value("--station") ?? "0") ?? 0, wizard: Int(value("--wizard") ?? "0") ?? 0)
+        if args.contains("--pausemenu") {
+            // the pause menu (with this deck's quests and bonuses) and the settings panel over it
+            if args.contains("--wincaps") {
+                // the Windows settings rows, with made-up monitor modes
+                DisplayCaps.displayModes = true; DisplayCaps.zoom = true
+                DisplayCaps.fullscreenSizes = [(1280, 720), (1600, 900), (1920, 1080)]
+                DisplayCaps.windowSizes = [(1280, 720), (1440, 900), (1600, 900)]
+                DisplayCaps.desktopSize = (1920, 1080); DisplayCaps.clientSize = (1440, 900)
+                game.settings.displayMode = 2
+            }
+            for _ in 0..<(8 * 60) { game.update(dt: dt, input: game.autopilotInput()) }
+            write(renderer.renderOffscreen(width: w, height: h), w, h, to: "\(base)_hud.png")
+            game.setPhase(.paused)
+            for _ in 0..<20 { game.update(dt: dt, input: FrameInput()) }
+            write(renderer.renderOffscreen(width: w, height: h), w, h, to: "\(base)_pause.png")
+            game.openSettings()
+            for _ in 0..<20 { game.update(dt: dt, input: FrameInput()) }
+            write(renderer.renderOffscreen(width: w, height: h), w, h, to: "\(base)_settings.png")
+            return
+        }
         if args.contains("--structtest") {
             // every spell alone at level 1 and 6, an objective machine nearby and no crew at all: can it break it?
             var bad: [String] = []

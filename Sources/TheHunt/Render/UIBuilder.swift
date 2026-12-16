@@ -1221,48 +1221,6 @@ final class UIBuilder {
             }
         }
 
-        // Objectives
-        let mmW = Float(Generator.cols) * 19 + 4 + 8
-        let narrowHUD = view.x < 360
-        let ow: Float = narrowHUD ? view.x - mmW - 16 : 190
-        let ox = view.x - ow - 8
-        var oy: Float = narrowHUD ? 50 : 8
-        var rows = 1
-        for o in g.objectives {
-            var s = o.def.text
-            if o.target > 1 { s += " (\(o.progress)/\(o.target))" }
-            rows += min(2, wrap(s, ow - 28).count)
-        }
-        let oh = Float(rows) * lineH + Float(g.objectives.count + 1) * 3 + 22
-        frame(ox, oy, ow, oh)
-        rect(ox, oy, ow, 14, V4(0.14, 0.2, 0.28, 1))
-        label("DECK \(g.floor + 1)/\(g.def.floors.count)  \(g.floorDef.name.uppercased())", ox + 5, oy + 2, gold)
-        oy += 18
-        for o in g.objectives {
-            sprite(o.done ? art.icons["check"]! : art.icons["target"]!, ox + 4, oy - 3)
-            var s = o.def.text
-            if o.target > 1 { s += " (\(o.progress)/\(o.target))" }
-            let lines = wrap(s, ow - 28)
-            label(lines.first ?? "", ox + 22, oy, o.done ? dimText : text)
-            if lines.count > 1 { oy += lineH; label(lines[1], ox + 22, oy, o.done ? dimText : text) }
-            oy += lineH + 3
-        }
-        sprite(g.escapeActive ? art.icons["target"]! : art.icons["lock"]!, ox + 4, oy - 3, tint: g.escapeActive ? V4(1, 1, 1, 1) : V4(0.6, 0.6, 0.6, 1))
-        label(g.isLastFloor ? "Escape: teleport circle" : "Ride the lift to deck \(g.floor + 2)", ox + 22, oy, g.escapeActive ? gold : dimText)
-        // every active bonus, in a panel of its own under the quests: this deck's first, then the run's
-        let bonuses = g.activeBonuses
-        if !bonuses.isEmpty {
-            let deckOnes = bonuses.filter { $0.1 }, runOnes = bonuses.filter { !$0.1 }
-            let rowsN = bonuses.count + (deckOnes.isEmpty ? 0 : 1) + (runOnes.isEmpty ? 0 : 1)
-            let by0 = oy + lineH + 12
-            frame(ox, by0, ow, Float(rowsN) * lineH + 8)
-            var by = by0 + 4
-            for (title, list) in [("THIS DECK", deckOnes), ("THIS RUN", runOnes)] where !list.isEmpty {
-                label(title, ox + 5, by, dimText); by += lineH
-                for (s, _, c) in list { label(s, ox + 10, by, c); by += lineH }
-            }
-        }
-
         if let s = g.encounterLabel {
             let w = width(s) + 16
             let by = stackY
@@ -2762,7 +2720,7 @@ final class UIBuilder {
     private func settingsPanel(_ g: Game) {
         dimAll(0.6)
         let w: Float = min(360, view.x - 40)
-        let rows = Settings.Row.allCases
+        let rows = Settings.rows
         let rowH: Float = 24
         let h: Float = 30 + Float(rows.count) * rowH + 8
         let x = ((view.x - w) / 2).rounded(), y = ((view.y - h) / 2).rounded()
@@ -2770,8 +2728,7 @@ final class UIBuilder {
         rect(x, y, w, 16, V4(0.14, 0.2, 0.28, 1))
         label("SETTINGS", x + 8, y + 3, gold)
         var yy = y + 24
-        for r in rows {
-            let i = r.rawValue
+        for (i, r) in rows.enumerated() {
             let sel = g.selection == i
             if r == .back {
                 button("Back", x + w / 2 - 50, yy + 2, 100, index: i, selected: sel)
@@ -2790,6 +2747,13 @@ final class UIBuilder {
                 rect(kx, yy + 4, 4, 12, sel ? gold : text)
                 label("\(Int((v * 100).rounded()))%", sx + sw + 8, yy + 5, sel ? gold : text)
                 sliders.append((V4(sx, yy + 2, sw, 16), i))
+            } else if let (v, live) = g.settings.choice(r) {
+                // a choice: < value >, Left/Right (or a click) steps through
+                let cw = w - (sx - x) - 10
+                let c = !live ? dimText : sel ? gold : text
+                frame(sx, yy + 2, cw, 16, fill: V4(0.03, 0.03, 0.04, 1), line: sel && live ? gold : border)
+                if live { label("<", sx + 4, yy + 5, c); label(">", sx + cw - 9, yy + 5, c) }
+                centered(fit(v, cw - 24), sx + cw / 2, yy + 5, c)
             } else {
                 let on = r == .shake ? g.settings.screenShake : g.settings.fullscreen
                 frame(sx, yy + 2, 44, 16, fill: on ? V4(0.15, 0.35, 0.2, 1) : V4(0.25, 0.1, 0.1, 1), line: sel ? gold : border)
@@ -2802,26 +2766,152 @@ final class UIBuilder {
 
     // MARK: Pause / end screens
 
+    /// The deck's quests and every bonus running, as drawn in the pause menu. Returns the height used.
+    @discardableResult
+    private func deckPanel(_ g: Game, _ ox: Float, _ y0: Float, _ ow: Float) -> Float {
+        var oy = y0
+        var rows = 1
+        for o in g.objectives {
+            var s = o.def.text
+            if o.target > 1 { s += " (\(o.progress)/\(o.target))" }
+            rows += min(2, wrap(s, ow - 28).count)
+        }
+        let oh = Float(rows) * lineH + Float(g.objectives.count + 1) * 3 + 22
+        frame(ox, oy, ow, oh)
+        rect(ox, oy, ow, 14, V4(0.14, 0.2, 0.28, 1))
+        label(fit("DECK \(g.floor + 1)/\(g.def.floors.count)  \(g.floorDef.name.uppercased())", ow - 10), ox + 5, oy + 2, gold)
+        oy += 18
+        for o in g.objectives {
+            sprite(o.done ? art.icons["check"]! : art.icons["target"]!, ox + 4, oy - 3)
+            var s = o.def.text
+            if o.target > 1 { s += " (\(o.progress)/\(o.target))" }
+            let lines = wrap(s, ow - 28)
+            label(lines.first ?? "", ox + 22, oy, o.done ? dimText : text)
+            if lines.count > 1 { oy += lineH; label(lines[1], ox + 22, oy, o.done ? dimText : text) }
+            oy += lineH + 3
+        }
+        sprite(g.escapeActive ? art.icons["target"]! : art.icons["lock"]!, ox + 4, oy - 3, tint: g.escapeActive ? V4(1, 1, 1, 1) : V4(0.6, 0.6, 0.6, 1))
+        label(g.isLastFloor ? "Escape: teleport circle" : "Ride the lift to deck \(g.floor + 2)", ox + 22, oy, g.escapeActive ? gold : dimText)
+        var bottom = y0 + oh
+        // every active bonus, in a panel of its own under the quests: this deck's first, then the run's
+        let bonuses = g.activeBonuses
+        if !bonuses.isEmpty {
+            let deckOnes = bonuses.filter { $0.1 }, runOnes = bonuses.filter { !$0.1 }
+            let rowsN = bonuses.count + (deckOnes.isEmpty ? 0 : 1) + (runOnes.isEmpty ? 0 : 1)
+            let by0 = bottom + 4
+            frame(ox, by0, ow, Float(rowsN) * lineH + 8)
+            var by = by0 + 4
+            for (title, list) in [("THIS DECK", deckOnes), ("THIS RUN", runOnes)] where !list.isEmpty {
+                label(title, ox + 5, by, dimText); by += lineH
+                for (s, _, c) in list { label(fit(s, ow - 14), ox + 10, by, c); by += lineH }
+            }
+            bottom = by0 + Float(rowsN) * lineH + 8
+        }
+        return bottom - y0
+    }
+
+    /// Height of `deckPanel` without drawing it.
+    private func deckPanelHeight(_ g: Game, _ ow: Float) -> Float {
+        var rows = 1
+        for o in g.objectives {
+            var s = o.def.text
+            if o.target > 1 { s += " (\(o.progress)/\(o.target))" }
+            rows += min(2, wrap(s, ow - 28).count)
+        }
+        var h = Float(rows) * lineH + Float(g.objectives.count + 1) * 3 + 22
+        let bonuses = g.activeBonuses
+        if !bonuses.isEmpty {
+            let d = bonuses.contains { $0.1 }, r = bonuses.contains { !$0.1 }
+            h += 4 + Float(bonuses.count + (d ? 1 : 0) + (r ? 1 : 0)) * lineH + 8
+        }
+        return h
+    }
+
+    /// The wizard's numbers right now, as (label, value, colour): bonuses read against the bare wizard.
+    private func statList(_ g: Game) -> [(String, String, V4)] {
+        func pct(_ f: Float) -> String { let v = Int((f * 100).rounded()); return v > 0 ? "+\(v)%" : "\(v)%" }
+        func col(_ f: Float) -> V4 { f > 0.005 ? green : f < -0.005 ? red : text }
+        // damage over the last five whole seconds, every source together
+        let end = max(0, Int(g.time)), from = max(0, end - 5)
+        var recent: Float = 0
+        for (_, a) in g.dmgSeries { for t in from..<end where t < a.count { recent += a[t] } }
+        let dps = end > from ? recent / Float(end - from) : 0
+        let dmg = g.damageMul - 1, cast = 1 / max(0.01, g.cooldownMul) - 1, area = g.areaMul - 1
+        let move = g.moveSpeed / 140 - 1, pick = g.magnetRange / 70 - 1, xp = g.xpMul - 1
+        let armor = 1 - g.armorMul * g.deckArmor
+        let regen = 0.3 * Float(g.passiveLevel(.tea)) + g.deckRegen
+        return [
+            ("DPS", dps >= 1000 ? String(format: "%.1fk", dps / 1000) : "\(Int(dps.rounded()))", gold),
+            ("Damage", pct(dmg), col(dmg)),
+            ("Cast spd", pct(cast), col(cast)),
+            ("Area", pct(area), col(area)),
+            ("Crit", g.critChance > 0 ? "\(Int((g.critChance * 100).rounded()))% x\(String(format: "%.1f", g.critMul))" : "0%", col(g.critChance)),
+            ("Move", pct(move), col(move)),
+            ("Max HP", "\(Int(g.maxHP))", text),
+            ("Armor", pct(armor), col(armor)),
+            ("Regen", regen > 0 ? String(format: "%.1f/s", regen) : "0", col(regen)),
+            ("Pickup", pct(pick), col(pick)),
+            ("Blink", String(format: "%.1fs", g.blinkCooldown), text),
+            ("XP", pct(xp), col(xp)),
+        ]
+    }
+
+    private func statsHeight(_ g: Game, cols: Int) -> Float {
+        let n = (statList(g).count + cols - 1) / cols
+        return 18 + Float(n) * lineH + 6
+    }
+
+    /// The stats in a grid of `cols` columns. Returns the height used.
+    @discardableResult
+    private func statsPanel(_ g: Game, _ x: Float, _ y: Float, _ w: Float, cols: Int) -> Float {
+        let list = statList(g)
+        let h = statsHeight(g, cols: cols)
+        frame(x, y, w, h)
+        rect(x, y, w, 14, V4(0.14, 0.2, 0.28, 1))
+        label("STATS", x + 5, y + 2, gold)
+        let cellW = ((w - 8) / Float(cols)).rounded(.down)
+        for (i, st) in list.enumerated() {
+            let cx = x + 4 + Float(i % cols) * cellW, cy = y + 18 + Float(i / cols) * lineH
+            label(st.0, cx + 2, cy, dimText)
+            let v = fit(st.1, cellW * 0.55)
+            label(v, cx + cellW - 6 - width(v), cy, st.2)
+        }
+        return h
+    }
+
     private func pauseMenu(_ g: Game) {
         dimAll(0.85)
+        let names = ["Resume", "Settings", "Abandon Run"]
         if view.y > view.x {
-            // upright: title and buttons on top, the book underneath at full width
+            // upright: title and buttons on top, this deck's quests, the stats, then the book at full width
             let cx = (view.x / 2).rounded()
             centered("PAUSED", cx, 16, gold, big: true, scale: 3)
-            for (i, s) in ["Resume", "Settings", "Abandon Run"].enumerated() {
+            for (i, s) in names.enumerated() {
                 button(s, cx - 70, 62 + Float(i) * 24, 140, index: i, selected: g.selection == i)
             }
-            spellbook(g, x: 12, w: view.x - 24, top: 144, bottom: view.y - 10)
+            var y: Float = 140
+            y += deckPanel(g, 12, y, view.x - 24) + 6
+            y += statsPanel(g, 12, y, view.x - 24, cols: view.x >= 330 ? 3 : 2) + 8
+            spellbook(g, x: 12, w: view.x - 24, top: y, bottom: view.y - 10)
             return
         }
-        let bookW = min(430, view.x - 210)
-        let colX = ((view.x - bookW - 20 - 150) / 2).rounded()
-        let cy = (view.y * 0.3).rounded()
-        centered("PAUSED", colX + 75, cy, gold, big: true, scale: 3)
-        for (i, s) in ["Resume", "Settings", "Abandon Run"].enumerated() {
-            button(s, colX + 5, cy + 50 + Float(i) * 24, 140, index: i, selected: g.selection == i)
+        // a column on the left (title, buttons, this deck's quests and bonuses, the stats), the book on the right
+        let cw: Float = 200
+        let bookW = min(430, view.x - cw - 50)
+        let colX = ((view.x - bookW - 20 - cw) / 2).rounded()
+        let ph = deckPanelHeight(g, cw), sh = statsHeight(g, cols: 2)
+        // short screens drop the big title so everything still fits
+        let titleH: Float = 44 + 72 + 10 + ph + 6 + sh <= view.y - 16 ? 44 : 0
+        let total = titleH + 72 + 10 + ph + 6 + sh
+        let top = max(6, ((view.y - total) / 2).rounded())
+        if titleH > 0 { centered("PAUSED", colX + cw / 2, top, gold, big: true, scale: 3) }
+        for (i, s) in names.enumerated() {
+            button(s, colX + (cw - 140) / 2, top + titleH + Float(i) * 24, 140, index: i, selected: g.selection == i)
         }
-        spellbook(g, x: colX + 170, w: bookW)
+        let py = top + titleH + 72 + 10
+        deckPanel(g, colX, py, cw)
+        statsPanel(g, colX, py + ph + 6, cw, cols: 2)
+        spellbook(g, x: colX + cw + 20, w: bookW)
     }
 
     /// An open spellbook: every spell you could hold, its paired perk beside it as an icon.

@@ -13,5 +13,8 @@ if CommandLine.arguments.contains("--snapshot") {
     exit(0)
 }
 
+#if os(macOS)
+DisplayCaps.zoom = true
+#endif
 TheHuntApp.main()
 #endif

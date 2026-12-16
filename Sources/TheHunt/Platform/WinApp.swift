@@ -18,7 +18,20 @@ enum WinApp {
     static var audio: SynthAudio?
     static let input = InputCollector()
     static var clientW = 0, clientH = 0
+    /// The window is a borderless popup covering its monitor (borderless or exclusive fullscreen).
     static var fullscreen = false
+    /// The display settings last put into effect: mode, width, height.
+    static var applied = (-1, 0, 0)
+    /// The monitor runs a mode we set (exclusive fullscreen); Windows puts it back if we crash.
+    static var exclusiveOn = false
+    /// Alt-tabbed out of exclusive fullscreen: minimised, desktop mode back.
+    static var exclusiveSuspended = false
+    /// The fullscreen mode F11 / Alt+Enter goes back to.
+    static var lastFullMode = 1
+    /// The monitor's device name (\\.\DISPLAY1), null-terminated, for mode changes.
+    static var monitorDevice: [WCHAR] = [0]
+    /// Refresh rate to ask for at each size.
+    static var bestHz: [Int: UInt32] = [:]
     static var savedPlacement = WINDOWPLACEMENT()
     static var savedStyle: LONG_PTR = 0
     static var freq: Int64 = 1
@@ -135,6 +148,8 @@ enum WinApp {
             let dpi = Int(GetDpiForSystem())
             let ww = Int(work.right - work.left), wh = Int(work.bottom - work.top)
             var w = 1440 * dpi / 96, h = 900 * dpi / 96
+            let saved = Settings.load()
+            if saved.displayMode == 0 && saved.resW >= 640 && saved.resH >= 400 { w = saved.resW; h = saved.resH }
             if w > ww * 9 / 10 || h > wh * 9 / 10 {
                 let k = min(Double(ww) * 0.9 / Double(w), Double(wh) * 0.9 / Double(h))
                 w = Int(Double(w) * k); h = Int(Double(h) * k)
@@ -163,6 +178,8 @@ enum WinApp {
             fail("This game needs OpenGL 3.3. Please update your graphics driver.\n\n\(error)")
         }
         audio = SynthAudio()
+        listDisplayModes()
+        applyDisplay()
         renderer.inputProvider = { input.collect() }
         renderer.afterFrame = { afterFrame() }
 
@@ -186,6 +203,7 @@ enum WinApp {
     }
 
     static func shutdown() {
+        if exclusiveOn { restoreDesktop() }
         audio = nil
         timeEndPeriod(1)
     }
@@ -206,7 +224,7 @@ enum WinApp {
             audio.setMusic(game.music)
         }
         if game.quitRequested, let w = hwnd { game.quitRequested = false; DestroyWindow(w) }
-        if game.settings.fullscreen != fullscreen { setFullscreen(game.settings.fullscreen) }
+        applyDisplay()
     }
 
     static func updateClientSize() {
@@ -214,6 +232,7 @@ enum WinApp {
         var rc = RECT()
         GetClientRect(w, &rc)
         clientW = Int(rc.right - rc.left); clientH = Int(rc.bottom - rc.top)
+        DisplayCaps.clientSize = (clientW, clientH)
     }
 
     // MARK: OpenGL context
@@ -246,28 +265,145 @@ enum WinApp {
         }
     }
 
-    // MARK: Fullscreen (borderless, on the window's monitor)
+    // MARK: Display: windowed, borderless fullscreen, exclusive fullscreen
 
-    static func setFullscreen(_ on: Bool) {
-        guard let w = hwnd, on != fullscreen else { return }
-        fullscreen = on
-        if on {
+    /// The window's monitor: its rectangle, work area and device name.
+    static func monitor() -> (rect: RECT, work: RECT, device: [WCHAR]) {
+        // MONITORINFOEXW is MONITORINFO (40 bytes) followed by a 32-character device name
+        var buf = [UInt8](repeating: 0, count: 40 + 64)
+        return buf.withUnsafeMutableBytes { raw -> (RECT, RECT, [WCHAR]) in
+            raw.storeBytes(of: DWORD(104), as: DWORD.self)
+            let mi = raw.baseAddress!.assumingMemoryBound(to: MONITORINFO.self)
+            _ = GetMonitorInfoW(MonitorFromWindow(hwnd, DWORD(MONITOR_DEFAULTTONEAREST)), mi)
+            let name = raw.baseAddress!.advanced(by: 40).assumingMemoryBound(to: WCHAR.self)
+            var dev = [WCHAR]()
+            for i in 0..<32 { let c = name[i]; if c == 0 { break }; dev.append(c) }
+            return (mi.pointee.rcMonitor, mi.pointee.rcWork, dev + [0])
+        }
+    }
+
+    static func devmode() -> DEVMODEW {
+        var dm = DEVMODEW()
+        dm.dmSize = WORD(MemoryLayout<DEVMODEW>.size)
+        return dm
+    }
+
+    /// What the monitor can do, for the Resolution row.
+    static func listDisplayModes() {
+        let m = monitor()
+        monitorDevice = m.device
+        var sizes = Set<Int>()
+        var i: DWORD = 0
+        var dm = devmode()
+        while monitorDevice.withUnsafeBufferPointer({ EnumDisplaySettingsW($0.baseAddress, i, &dm) }) {
+            i += 1
+            let w = Int(dm.dmPelsWidth), h = Int(dm.dmPelsHeight)
+            guard dm.dmBitsPerPel >= 24, w >= 800, h >= 600, w < 32768, h < 32768 else { continue }
+            let key = w << 16 | h
+            sizes.insert(key)
+            bestHz[key] = max(bestHz[key] ?? 0, dm.dmDisplayFrequency)
+            dm = devmode()
+        }
+        // the desktop's own mode, as saved (not whatever a fullscreen game left it in)
+        var cur = devmode()
+        var desk = (Int(m.rect.right - m.rect.left), Int(m.rect.bottom - m.rect.top))
+        if monitorDevice.withUnsafeBufferPointer({ EnumDisplaySettingsW($0.baseAddress, DWORD(bitPattern: -2), &cur) }) {
+            desk = (Int(cur.dmPelsWidth), Int(cur.dmPelsHeight))
+        }
+        DisplayCaps.desktopSize = desk
+        sizes.insert(desk.0 << 16 | desk.1)
+        func area(_ k: Int) -> Int { (k >> 16) * (k & 0xFFFF) }
+        DisplayCaps.fullscreenSizes = sizes.sorted { area($0) != area($1) ? area($0) < area($1) : $0 < $1 }.map { ($0 >> 16, $0 & 0xFFFF) }
+
+        // windowed: the usual sizes plus the monitor's, whatever fits inside the work area with a frame
+        var frame = RECT(left: 0, top: 0, right: 0, bottom: 0)
+        AdjustWindowRectEx(&frame, DWORD(WS_OVERLAPPEDWINDOW), false, 0)
+        let fw = Int(frame.right - frame.left), fh = Int(frame.bottom - frame.top)
+        let ww = Int(m.work.right - m.work.left) - fw, wh = Int(m.work.bottom - m.work.top) - fh
+        var win = Set<Int>()
+        for (w, h) in [(960, 540), (1024, 640), (1152, 648), (1280, 720), (1280, 800), (1366, 768), (1440, 900),
+                       (1600, 900), (1680, 1050), (1920, 1080), (1920, 1200), (2560, 1440), (2560, 1600), (3200, 1800)]
+            where w <= ww && h <= wh { win.insert(w << 16 | h) }
+        for (w, h) in DisplayCaps.fullscreenSizes where w <= ww && h <= wh { win.insert(w << 16 | h) }
+        DisplayCaps.windowSizes = win.sorted { area($0) != area($1) ? area($0) < area($1) : $0 < $1 }.map { ($0 >> 16, $0 & 0xFFFF) }
+        DisplayCaps.displayModes = true
+        DisplayCaps.zoom = true
+    }
+
+    /// Puts the Display and Resolution settings into effect when they change.
+    static func applyDisplay() {
+        guard let st = game?.settings, !exclusiveSuspended else { return }
+        let want = (max(0, min(2, st.displayMode)), st.resW, st.resH)
+        guard want != applied else { return }
+        applied = want
+        if want.0 != 0 { lastFullMode = want.0 }
+        if exclusiveOn && want.0 != 2 { restoreDesktop() }
+        switch want.0 {
+        case 0: toWindowed(st.resW, st.resH)
+        case 1: toPopup()
+        default: toExclusive(st.resW, st.resH)
+        }
+        updateClientSize()
+    }
+
+    /// A borderless window over its whole monitor.
+    static func toPopup() {
+        guard let w = hwnd else { return }
+        if !fullscreen {
             savedStyle = GetWindowLongPtrW(w, GWL_STYLE)
             savedPlacement.length = UINT(MemoryLayout<WINDOWPLACEMENT>.size)
             GetWindowPlacement(w, &savedPlacement)
-            var mi = MONITORINFO()
-            mi.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
-            GetMonitorInfoW(MonitorFromWindow(w, DWORD(MONITOR_DEFAULTTONEAREST)), &mi)
-            SetWindowLongPtrW(w, GWL_STYLE, LONG_PTR(Int(WS_POPUP) | Int(WS_VISIBLE)))
-            let r = mi.rcMonitor
-            SetWindowPos(w, nil, r.left, r.top, r.right - r.left, r.bottom - r.top,
-                         UINT(SWP_FRAMECHANGED | SWP_NOOWNERZORDER))
-        } else {
+            fullscreen = true
+        }
+        SetWindowLongPtrW(w, GWL_STYLE, LONG_PTR(Int(WS_POPUP) | Int(WS_VISIBLE)))
+        let r = monitor().rect
+        SetWindowPos(w, nil, r.left, r.top, r.right - r.left, r.bottom - r.top, UINT(SWP_FRAMECHANGED | SWP_NOOWNERZORDER))
+    }
+
+    static func toWindowed(_ cw: Int, _ ch: Int) {
+        guard let w = hwnd else { return }
+        if fullscreen {
+            fullscreen = false
             SetWindowLongPtrW(w, GWL_STYLE, savedStyle)
             SetWindowPlacement(w, &savedPlacement)
             SetWindowPos(w, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED))
         }
+        guard cw > 0, ch > 0 else { return }
         updateClientSize()
+        if cw == clientW && ch == clientH { return }
+        // that client size, framed, centred in the work area (a maximised window comes back to normal first)
+        if IsZoomed(w) { ShowWindow(w, SW_RESTORE) }
+        let work = monitor().work
+        var r = RECT(left: 0, top: 0, right: LONG(cw), bottom: LONG(ch))
+        AdjustWindowRectEx(&r, DWORD(GetWindowLongPtrW(w, GWL_STYLE) & 0xFFFF_FFFF), false, 0)
+        let fw = min(Int(r.right - r.left), Int(work.right - work.left)), fh = min(Int(r.bottom - r.top), Int(work.bottom - work.top))
+        let x = Int(work.left) + (Int(work.right - work.left) - fw) / 2, y = Int(work.top) + (Int(work.bottom - work.top) - fh) / 2
+        SetWindowPos(w, nil, Int32(x), Int32(y), Int32(fw), Int32(fh), UINT(SWP_NOZORDER | SWP_NOOWNERZORDER))
+    }
+
+    /// Switches the monitor itself to w x h (0 = its desktop mode) and covers it. Falls back to borderless.
+    static func toExclusive(_ rw: Int, _ rh: Int) {
+        var (w, h) = (rw, rh)
+        if w <= 0 || !DisplayCaps.fullscreenSizes.contains(where: { $0 == (w, h) }) { (w, h) = DisplayCaps.desktopSize }
+        var dm = devmode()
+        dm.dmPelsWidth = DWORD(w); dm.dmPelsHeight = DWORD(h)
+        dm.dmFields = DWORD(0x80000 | 0x100000)                       // DM_PELSWIDTH | DM_PELSHEIGHT
+        if let hz = bestHz[w << 16 | h], hz > 1 { dm.dmDisplayFrequency = hz; dm.dmFields |= DWORD(0x400000) }
+        let ok = monitorDevice.withUnsafeBufferPointer { ChangeDisplaySettingsExW($0.baseAddress, &dm, nil, DWORD(4), nil) } == 0  // CDS_FULLSCREEN
+        exclusiveOn = ok
+        toPopup()
+    }
+
+    static func restoreDesktop() {
+        _ = monitorDevice.withUnsafeBufferPointer { ChangeDisplaySettingsExW($0.baseAddress, nil, nil, 0, nil) }
+        exclusiveOn = false
+    }
+
+    /// F11 / Alt+Enter: windowed <-> the fullscreen mode used last.
+    static func toggleFullscreen() {
+        guard let g = game else { return }
+        g.settings.displayMode = g.settings.displayMode == 0 ? lastFullMode : 0
+        g.settings.save()
     }
 
     // MARK: Input
@@ -326,6 +462,27 @@ enum WinApp {
         case WM_EXITSIZEMOVE:
             sizing = false
             KillTimer(w, 1)
+            // a window resized by hand keeps that size, and the Resolution row shows it
+            updateClientSize()
+            if !fullscreen, let g = game, g.settings.displayMode == 0, clientW > 0, clientH > 0,
+               (g.settings.resW, g.settings.resH) != (clientW, clientH) {
+                g.settings.resW = clientW; g.settings.resH = clientH
+                applied = (0, clientW, clientH)
+                g.settings.save()
+            }
+            return 0
+        case 0x001C:                                                   // WM_ACTIVATEAPP
+            // exclusive fullscreen: hand the desktop its mode back while alt-tabbed away
+            if wParam == 0 && exclusiveOn {
+                restoreDesktop()
+                exclusiveSuspended = true
+                ShowWindow(w, SW_MINIMIZE)
+            } else if wParam != 0 && exclusiveSuspended {
+                exclusiveSuspended = false
+                ShowWindow(w, SW_RESTORE)
+                applied = (-1, 0, 0)
+                applyDisplay()
+            }
             return 0
         case WM_TIMER:
             if sizing { updateClientSize(); frame() }
@@ -347,7 +504,7 @@ enum WinApp {
             let isRepeat = (lParam >> 30) & 1 == 1
             if vk == VK_F4 && alt { return nil }                      // Alt+F4 closes
             if (vk == VK_RETURN && alt) || vk == VK_F11 {             // Alt+Enter / F11: fullscreen
-                if !isRepeat { game?.settings.fullscreen.toggle(); game?.settings.save() }
+                if !isRepeat { toggleFullscreen() }
                 return 0
             }
             let scan = Int((lParam >> 16) & 0xFF), ext = (lParam >> 24) & 1 == 1

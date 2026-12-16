@@ -33,3 +33,22 @@ struct PixelFit {
         offset = V2(((Float(width) - Float(virtualW) * s) / 2).rounded(.down), ((Float(height) - Float(virtualH) * s) / 2).rounded(.down))
     }
 }
+
+extension PixelFit {
+    /// The fit with the player's Pixel Zoom applied (desktop only), reporting Auto's pick and the biggest
+    /// zoom that still leaves a playable view (about 480x300 game pixels) to the settings panel.
+    static func zoomed(width: Int, height: Int, forced: Int?, shortSide: Float?, zoom: Int,
+                       targetHeight: Float = 400, targetWidthPortrait: Float = 390) -> PixelFit {
+        let auto = PixelFit(width: width, height: height, forced: nil, shortSide: shortSide,
+                            targetHeight: targetHeight, targetWidthPortrait: targetWidthPortrait)
+        if shortSide == nil {
+            DisplayCaps.autoScale = Int(auto.scale)
+            DisplayCaps.maxScale = max(Int(auto.scale), min(8, max(1, min(height / 300, width / 480))))
+        }
+        var f = forced
+        if f == nil && shortSide == nil && zoom > 0 { f = min(zoom, DisplayCaps.maxScale) }
+        guard f != nil else { return auto }
+        return PixelFit(width: width, height: height, forced: f, shortSide: shortSide,
+                        targetHeight: targetHeight, targetWidthPortrait: targetWidthPortrait)
+    }
+}

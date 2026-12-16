@@ -188,7 +188,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     // MARK: Frame encoding
 
     private func encodeFrame(_ cb: MTLCommandBuffer, target: MTLTexture, width: Int, height: Int) {
-        let fit = PixelFit(width: width, height: height, forced: Renderer.forcedScale, shortSide: Renderer.shortSide,
+        let fit = PixelFit.zoomed(width: width, height: height, forced: Renderer.forcedScale, shortSide: Renderer.shortSide, zoom: game.settings.zoom,
                            targetHeight: Renderer.targetHeight, targetWidthPortrait: Renderer.targetWidthPortrait)
         let s = fit.scale, vw = fit.virtualW, vh = fit.virtualH
         scale = s
