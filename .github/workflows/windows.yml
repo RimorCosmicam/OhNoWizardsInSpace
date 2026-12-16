@@ -43,19 +43,29 @@ jobs:
           foreach ($d in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") { copy "$($crt.FullName)\$d" pkg\ }
           $other = $deps | Where-Object { $_ -match "^(MSVCP|VCRUNTIME)" -and !(Test-Path "pkg\$_") }
           if ($other) { "Not bundled: $other"; exit 1 }
-      - name: Launcher and single-file pack
-        shell: cmd
+      - name: Zip (plain exe + VC++ runtime DLLs, nothing packed or self-extracting)
+        shell: pwsh
         run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VS=%%i
-          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-          cd windows
-          cl /nologo /O1 /MT /W3 /DUNICODE /D_UNICODE stub.c app.res /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:app.manifest user32.lib cabinet.lib /OUT:stub.exe || exit /b 1
-          cl /nologo /O2 /MT /W3 /DUNICODE /D_UNICODE pack.c /link cabinet.lib /OUT:pack.exe || exit /b 1
-          cd ..
+          mkdir "dist\Wizards in Space"
+          copy pkg\* "dist\Wizards in Space\"
+          Get-ChildItem "dist\Wizards in Space" | Select-Object Name, Length | Format-Table
           mkdir out
-          windows\pack.exe windows\stub.exe "out\Wizards in Space.exe" "pkg\Wizards in Space.exe" pkg\msvcp140.dll pkg\vcruntime140.dll pkg\vcruntime140_1.dll || exit /b 1
-          dumpbin /dependents "out\Wizards in Space.exe" | findstr /i "\.dll"
-          dir out
+          Compress-Archive -Path "dist\Wizards in Space" -DestinationPath "out\Wizards in Space.zip" -CompressionLevel Optimal
+          "zip: $((Get-Item 'out\Wizards in Space.zip').Length) bytes"
+      - name: Microsoft Defender scan
+        shell: pwsh
+        run: |
+          $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue
+          if (!$mp -or !$mp.AntivirusEnabled) { "Defender is not running on this runner; scan skipped"; exit 0 }
+          "Defender engine $($mp.AMEngineVersion), signatures $($mp.AntivirusSignatureVersion)"
+          Update-MpSignature -ErrorAction SilentlyContinue
+          $cmd = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Select-Object -Last 1
+          if (!$cmd) { $cmd = Get-Item "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          foreach ($f in (Get-ChildItem "dist\Wizards in Space\*") + (Get-Item "out\Wizards in Space.zip")) {
+            & $cmd.FullName -Scan -ScanType 3 -File $f.FullName -DisableRemediation
+            "$($f.Name): exit $LASTEXITCODE"
+            if ($LASTEXITCODE -eq 2) { "THREAT FOUND in $($f.Name)"; exit 1 }
+          }
       - name: Self-test on software OpenGL (Mesa llvmpipe)
         shell: pwsh
         env:
@@ -65,23 +75,22 @@ jobs:
           gh release download -R pal1000/mesa-dist-win -p $a -D mesa
           7z x "mesa\$a" -omesa\x > $null
           $env:GALLIUM_DRIVER = "llvmpipe"
+          # test the zip exactly as a player gets it; Mesa goes into the test copy only
+          Expand-Archive "out\Wizards in Space.zip" -DestinationPath t
+          $g = "t\Wizards in Space"
           mkdir test
-          # 1. the packed exe unpacks itself and starts the game
-          $p = Start-Process -FilePath "out\Wizards in Space.exe" -ArgumentList "--version" -Wait -NoNewWindow -PassThru -RedirectStandardOutput test\v.txt
+          $p = Start-Process -FilePath "$g\Wizards in Space.exe" -ArgumentList "--version" -Wait -NoNewWindow -PassThru -RedirectStandardOutput test\v.txt
           Get-Content test\v.txt; "exit code $($p.ExitCode)"
           if (!(Select-String -Path test\v.txt -Pattern "Wizards in Space" -Quiet)) { exit 1 }
-          $rt = Get-ChildItem -Directory "$env:LOCALAPPDATA\OhNoWizardsInSpace\runtime" | Select-Object -First 1
-          Get-ChildItem -Force $rt.FullName | Select-Object Name, Length | Format-Table
-          # 2. the full self-test through the launcher, Mesa standing in for a graphics driver
-          copy mesa\x\x64\*.dll $rt.FullName
-          $p = Start-Process -FilePath "out\Wizards in Space.exe" -ArgumentList "--selftest", "test\shot" -Wait -NoNewWindow -PassThru -RedirectStandardOutput test\out.txt -RedirectStandardError test\err.txt
+          copy mesa\x\x64\*.dll $g
+          $p = Start-Process -FilePath "$g\Wizards in Space.exe" -ArgumentList "--selftest", "test\shot" -Wait -NoNewWindow -PassThru -RedirectStandardOutput test\out.txt -RedirectStandardError test\err.txt
           Get-Content test\out.txt; Get-Content test\err.txt
           "exit code $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
-          name: Wizards-in-Space-exe
-          path: out/Wizards in Space.exe
+          name: Wizards-in-Space-zip
+          path: out/Wizards in Space.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
