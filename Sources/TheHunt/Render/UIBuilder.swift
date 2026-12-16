@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(simd)
 import simd
+#endif
 
 /// Screen-space UI in virtual pixels (y down): HUD, menus, overlays. Also records mouse hit areas.
 final class UIBuilder {

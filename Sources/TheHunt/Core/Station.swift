@@ -1,4 +1,8 @@
+#if canImport(simd)
 import simd
+#else
+import Foundation
+#endif
 
 /// Tile codes.
 enum Tile: UInt8 {

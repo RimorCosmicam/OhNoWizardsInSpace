@@ -1,7 +1,30 @@
 #if os(macOS)
 import AppKit
 #endif
+#if canImport(GameController)
 import GameController
+#endif
+
+/// One gamepad's state, whatever the platform reads it from.
+struct PadState {
+    var stick = V2.zero, dpad = V2.zero
+    var a = false, b = false, x = false, y = false, lb = false, rb = false, rt = false, menu = false
+
+    #if canImport(GameController)
+    static func current() -> PadState? {
+        guard let pad = (GCController.current ?? GCController.controllers().first)?.extendedGamepad else { return nil }
+        return PadState(stick: V2(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value),
+                        dpad: V2(pad.dpad.xAxis.value, pad.dpad.yAxis.value),
+                        a: pad.buttonA.isPressed, b: pad.buttonB.isPressed, x: pad.buttonX.isPressed, y: pad.buttonY.isPressed,
+                        lb: pad.leftShoulder.isPressed, rb: pad.rightShoulder.isPressed, rt: pad.rightTrigger.isPressed,
+                        menu: pad.buttonMenu.isPressed)
+    }
+    #elseif os(Windows)
+    static func current() -> PadState? { XInputPad.read() }
+    #else
+    static func current() -> PadState? { nil }
+    #endif
+}
 
 /// Keyboard state fed by an NSEvent local monitor (Mac only; on iOS it stays empty).
 final class Keyboard {
@@ -28,6 +51,13 @@ final class Keyboard {
         if !shift { down.remove(Key.shiftL) }
     }
     #endif
+
+    /// Platform-neutral entry (Windows feeds Mac key codes through these).
+    func press(_ code: UInt16, isRepeat: Bool = false) {
+        if !isRepeat { pressed.append(code) }
+        down.insert(code)
+    }
+    func release(_ code: UInt16) { down.remove(code) }
 
     func reset() { down.removeAll(); pressed.removeAll() }
 
@@ -84,9 +114,10 @@ final class InputCollector {
             }
         }
 
-        if let pad = (GCController.current ?? GCController.controllers().first)?.extendedGamepad {
-            let stick = V2(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)
-            let dpad = V2(pad.dpad.xAxis.value, pad.dpad.yAxis.value)
+        let padNow = PadState.current()
+        if let pad = padNow {
+            let stick = pad.stick
+            let dpad = pad.dpad
             let nav = (stick.length > 0.2 ? stick : .zero) + dpad
             mv += nav
             if nav.x < -0.5 && prevNav.x >= -0.5 { f.left = true }
@@ -94,21 +125,21 @@ final class InputCollector {
             if nav.y > 0.5 && prevNav.y <= 0.5 { f.up = true }
             if nav.y < -0.5 && prevNav.y >= -0.5 { f.down = true }
             prevNav = nav
-            let a = pad.buttonA.isPressed
+            let a = pad.a
             if a && !prevA { f.confirm = true; f.blink = true }
-            let xb = pad.buttonX.isPressed || pad.rightTrigger.isPressed
+            let xb = pad.x || pad.rt
             if xb && !prevX { f.blink = true }
             prevX = xb
             prevA = a
-            let menu = pad.buttonMenu.isPressed
+            let menu = pad.menu
             if menu && !prevMenu { f.pause = true }
             prevMenu = menu
-            let y = pad.buttonY.isPressed, lb = pad.leftShoulder.isPressed, rb = pad.rightShoulder.isPressed
+            let y = pad.y, lb = pad.lb, rb = pad.rb
             if y && !prevY { f.reroll = true }
             if lb && !prevLB { f.ban = true }
             if rb && !prevRB { f.skip = true }
             prevY = y; prevLB = lb; prevRB = rb
-            let b = pad.buttonB.isPressed
+            let b = pad.b
             if b && !prevB { f.back = true }
             prevB = b
         }
@@ -116,7 +147,7 @@ final class InputCollector {
         if mv.lengthSq > 1 { mv = mv.normalized }
         f.move = mv
         if kb.down.contains(Key.space) || kb.down.contains(Key.enter) { f.hold = true }
-        if let pad = (GCController.current ?? GCController.controllers().first)?.extendedGamepad, pad.buttonA.isPressed { f.hold = true }
+        if let pad = padNow, pad.a { f.hold = true }
         // on-screen touch controls (iOS): the floating stick and blink taps
         f.move += TouchInput.move
         if f.move.lengthSq > 1 { f.move = f.move.normalized }

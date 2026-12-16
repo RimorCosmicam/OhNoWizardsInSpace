@@ -1,4 +1,8 @@
+#if canImport(simd)
 import simd
+#else
+import Foundation
+#endif
 
 /// Turns game state into sprite instances for the world layers.
 final class SceneBuilder {

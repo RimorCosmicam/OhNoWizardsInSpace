@@ -1,4 +1,8 @@
+#if canImport(simd)
 import simd
+#else
+import Foundation
+#endif
 
 typealias V2 = SIMD2<Float>
 typealias V3 = SIMD3<Float>
