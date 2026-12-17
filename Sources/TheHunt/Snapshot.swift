@@ -104,6 +104,23 @@ enum Snapshot {
             }
             return
         }
+        if let kind = value("--roomkind") {
+            // stand in the first room of this kind on any station's deck (floor art checks)
+            for si in 0..<10 { for fl in 0..<3 {
+                game.debugStart(station: si, wizard: 0)
+                if fl > 0 { game.loadFloor(fl) }
+                guard let r = game.station.rooms.first(where: { "\($0.kind)" == kind }) else { continue }
+                for _ in 0..<5 { game.update(dt: dt, input: FrameInput()) }
+                game.enemies.removeAll()
+                game.playerPos = r.center; game.camera = r.center; game.renderCamera = r.center
+                for _ in 0..<150 { game.update(dt: dt, input: FrameInput()) }
+                game.enemies.removeAll()
+                write(renderer.renderOffscreen(width: w, height: h), w, h, to: "\(base)_\(kind).png")
+                print("station \(si) deck \(fl): \(r.name)")
+                return
+            } }
+            print("no \(kind) room"); return
+        }
         if args.contains("--lobs") {
             // grenades, flasks and canisters mid-flight around the wizard, plus a cleaver: are they readable?
             game.debugStart(station: 0, wizard: 0)

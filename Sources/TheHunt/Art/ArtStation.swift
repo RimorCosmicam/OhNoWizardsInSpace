@@ -49,8 +49,10 @@ enum StationArt {
             for y in stride(from: 0, to: 32, by: 8) { for x in stride(from: 0, to: 32, by: 8) {
                 bevelTile(x, y, 8, ((x + y) / 8) % 2 == 0 ? C8(0xA8C4D4) : C8(0x8DAABB), hi: 1.08, lo: 0.85) } }
         case .checker:
-            for y in stride(from: 0, to: 32, by: 8) { for x in stride(from: 0, to: 32, by: 8) {
-                bevelTile(x, y, 8, ((x + y) / 8) % 2 == 0 ? C8(0xD8D8D2) : C8(0x2E2E34), hi: 1.08, lo: 0.85) } }
+            // big, soft checks: small high-contrast checkerboards are a visual-stress trigger
+            for (x, y) in [(0, 0), (16, 0), (0, 16), (16, 16)] {
+                bevelTile(x, y, 16, (x + y) / 16 % 2 == 0 ? C8(0xCFC9BA) : C8(0x7E7A72), hi: 1.05, lo: 0.9) }
+            c.noise(0, 0, 32, 32, 0.02, &rng)
         case .carpetRed, .carpetBlue:
             let base = style == .carpetRed ? C8(0x8A2430) : C8(0x2A3C78)
             c.rect(0, 0, 32, 32, base)
