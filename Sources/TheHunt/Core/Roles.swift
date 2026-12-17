@@ -287,7 +287,7 @@ enum Role: Int, CaseIterable {
         case .hydroDruid: "The Hydroponics Druid"
         case .quack: "The Quack"
         case .stageMagician: "The Great Prestidigitator"
-        case .joaoSilva: "Jo\u{E3}o Silva"
+        case .joaoSilva: "Joo Silva"
         }
     }
 
