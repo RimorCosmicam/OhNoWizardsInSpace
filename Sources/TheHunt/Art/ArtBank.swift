@@ -6,14 +6,26 @@ import Foundation
 
 /// A pixel font rasterised once into the atlas (no anti-aliasing).
 struct PixelFont {
-    var glyph: [Int] = []       // atlas frame per ASCII code 32...126
+    var glyph: [Int] = []       // atlas frame per ASCII code 32...126, then the extras
     var advance: [Int] = []
     var height = 0
     var ascent = 0
 
+    /// Letters past ASCII the game needs (names): ã and Ã.
+    static let extras: [UInt32] = [0xE3, 0xC3]
+    /// Every code point the font has, in glyph order.
+    static let codes: [UInt32] = (32...126).map { UInt32($0) } + extras
+
+    /// The glyph slot for a code point (unknown ones show as a space).
+    func index(_ v: UInt32) -> Int {
+        if v >= 32 && v <= 126 { return Int(v) - 32 }
+        if let k = PixelFont.extras.firstIndex(of: v), 95 + k < glyph.count { return 95 + k }
+        return 0
+    }
+
     func width(_ s: String) -> Int {
         var w = 0
-        for u in s.unicodeScalars { let k = Int(u.value) - 32; w += (k >= 0 && k < advance.count) ? advance[k] : advance[0] }
+        for u in s.unicodeScalars { w += advance[index(u.value)] }
         return w
     }
 }
@@ -230,14 +242,23 @@ final class ArtBank {
         pf.height = 14
         pf.ascent = 10
         let top = 4                                  // capitals: rows 4...10, baseline under row 10
-        for code in 32...126 {
-            let bits = PixelGlyphs.bits[code - 32]
+        for code in PixelFont.codes {
+            // ã and Ã: the plain letter with a tilde drawn above it
+            let base: UInt32 = code == 0xE3 ? 97 : (code == 0xC3 ? 65 : code)
+            let bits = PixelGlyphs.bits[Int(base) - 32]
             let adv = 6 + (bold ? 1 : 0)
             let c = PixelCanvas(adv + 2, pf.height)
             for r in 0..<9 { for x in 0..<5 where bits >> UInt64(r * 5 + x) & 1 == 1 {
                 c.set(x, top + r, C8(255, 255, 255))
                 if bold { c.set(x + 1, top + r, C8(255, 255, 255)) }
             } }
+            if base != code {
+                let row0 = code == 0xE3 ? top : top - 2     // lowercase sits two rows lower: the tilde fits above it
+                for (x, y) in [(1, 0), (2, 0), (4, 0), (0, 1), (2, 1), (3, 1)] {
+                    c.set(x, row0 + y, C8(255, 255, 255))
+                    if bold { c.set(x + 1, row0 + y, C8(255, 255, 255)) }
+                }
+            }
             pf.glyph.append(atlas.add(c))
             pf.advance.append(adv)
         }
@@ -253,8 +274,8 @@ final class ArtBank {
         let height = ascent + descent + 1
         pf.height = height
         pf.ascent = ascent
-        for code in 32...126 {
-            let s = String(UnicodeScalar(UInt8(code)))
+        for code in PixelFont.codes {
+            let s = String(Character(UnicodeScalar(code)!))
             let attr = NSAttributedString(string: s, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true])
             let line = CTLineCreateWithAttributedString(attr)
             let adv = max(1, Int(CTLineGetTypographicBounds(line, nil, nil, nil).rounded())) + (bold ? 1 : 0)

@@ -144,6 +144,8 @@ enum Role: Int, CaseIterable {
     case shiftBoss, chiefSurgeon, blueshieldCommander, headChef, chiefGeneticist, relayChief, lionTamer, armsDealer, furnaceMaster, auditorGeneral
     // More legends for the side rooms
     case bartenderLegend, carpWrangler, tiderLord, hydroDruid, quack, stageMagician
+    // A botanist. Just a guy. Grows things.
+    case joaoSilva
 
     var isMiniBoss: Bool {
         (Role.clown.rawValue...Role.validHunter.rawValue).contains(rawValue)
@@ -172,7 +174,10 @@ enum Role: Int, CaseIterable {
     }
 
     /// "the Head of Personnel", "the Captain".
-    var bossName: String { title.hasPrefix("The ") ? "the " + title.dropFirst(4) : "the \(title)" }
+    var bossName: String {
+        if self == .joaoSilva { return title }          // a person, not a job title
+        return title.hasPrefix("The ") ? "the " + title.dropFirst(4) : "the \(title)"
+    }
 
     var isHead: Bool {
         switch self {
@@ -180,7 +185,8 @@ enum Role: Int, CaseIterable {
              .concierge, .pitBoss, .tycoon, .headVirologist, .opCommander, .overseer,
              .harbormaster, .cryoMatron, .listener, .ringmaster, .deanOfHonk, .honkmother, .drillSergeant, .uplinkBroker, .warlord,
              .foreman, .crystalWarden, .magistrate, .champion, .fleetAdmiral,
-             .shiftBoss, .chiefSurgeon, .blueshieldCommander, .headChef, .chiefGeneticist, .relayChief, .lionTamer, .armsDealer, .furnaceMaster, .auditorGeneral: true
+             .shiftBoss, .chiefSurgeon, .blueshieldCommander, .headChef, .chiefGeneticist, .relayChief, .lionTamer, .armsDealer, .furnaceMaster, .auditorGeneral,
+             .joaoSilva: true
         default: isMiniBoss
         }
     }
@@ -281,6 +287,7 @@ enum Role: Int, CaseIterable {
         case .hydroDruid: "The Hydroponics Druid"
         case .quack: "The Quack"
         case .stageMagician: "The Great Prestidigitator"
+        case .joaoSilva: "Jo\u{E3}o Silva"
         }
     }
 
@@ -458,6 +465,8 @@ enum Role: Int, CaseIterable {
                              attacks: [.lob(.acid, cd: 2.4), .heal(radius: 100, frac: 0.2, cd: 5), .burst(n: 3, gap: 0.12, dmg: 8, speed: 260, color: 3, cd: 2.6)], xp: 0, radius: 12)
         case .stageMagician: Profile(hp: 640, speed: 64, damage: 12, keep: 170,
                                      attacks: [.blink(cd: 2.8), .spread(n: 5, arc: 0.7, dmg: 7, speed: 240, color: 6, cd: 2.4), .summon(count: 3, cd: 6)], xp: 0, radius: 12)
+        case .joaoSilva: Profile(hp: 750, speed: 64, damage: 14, keep: 150,
+                                 attacks: [.spread(n: 3, arc: 0.5, dmg: 8, speed: 240, color: 3, cd: 2.4), .lob(.acid, cd: 3.4), .summon(count: 2, cd: 7)], xp: 0, radius: 13)
         }
     }
 
@@ -498,7 +507,7 @@ enum Role: Int, CaseIterable {
         case .auditorGeneral: .role(.lawyer)
         case .bartenderLegend: .role(.bartender)
         case .tiderLord: .role(.assistant)
-        case .hydroDruid: .role(.botanist)
+        case .hydroDruid, .joaoSilva: .role(.botanist)
         case .stageMagician: .mouse
         default: .drone
         }

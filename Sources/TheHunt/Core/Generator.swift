@@ -18,6 +18,8 @@ struct Requirement {
 /// Coordinates are map tiles (x right, y down).
 enum Generator {
     static let slot = 20, margin = 2
+    /// Snapshot testing: put this head in charge of every deck whose pool has them.
+    nonisolated(unsafe) static var forcedBoss: Role? = nil
     /// The biggest grid any deck uses (station definitions are sized for it).
     static let maxCols = 8, maxRows = 5
     static var width: Int { maxCols * slot + margin * 2 }
@@ -66,7 +68,8 @@ enum Generator {
         var rng = b.rng
         // who's running this deck today
         let heads = Maps.bossPool(def, k)
-        let head = heads[rng.int(heads.count)]
+        var head = heads[rng.int(heads.count)]
+        if let f = forcedBoss, let h = heads.first(where: { $0.0 == f }) { head = h }
         b.boss = head.0
         var nodes: [Node] = []
         var cell = [[Int]](repeating: [Int](repeating: -1, count: rows), count: cols)

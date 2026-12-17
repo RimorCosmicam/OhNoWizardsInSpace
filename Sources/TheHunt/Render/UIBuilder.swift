@@ -61,8 +61,7 @@ final class UIBuilder {
         let col = c ?? text
         var cx = x
         for u in s.unicodeScalars {
-            let k = Int(u.value) - 32
-            guard k >= 0 && k < f.glyph.count else { cx += Float(f.advance[0]) * scale; continue }
+            let k = f.index(u.value)
             if u != " " {
                 if shadow { sprite(f.glyph[k], cx + scale, y + scale, scale: scale, tint: V4(0, 0, 0, 0.75 * col.w)) }
                 sprite(f.glyph[k], cx, y, scale: scale, tint: col)

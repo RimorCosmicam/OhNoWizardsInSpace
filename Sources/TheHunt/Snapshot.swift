@@ -108,6 +108,7 @@ enum Snapshot {
             // walk into a deck's boss room with a decent kit and fight: frames at the given seconds
             let parts = v.split(separator: ",").compactMap { Int($0) }
             let si = parts.first ?? 0, fl = parts.count > 1 ? parts[1] : 0
+            if let h = value("--head").flatMap(Int.init) { Generator.forcedBoss = Role(rawValue: h) }
             game.debugStart(station: si, wizard: 0)
             if fl > 0 { game.loadFloor(fl) }
             game.grantAllWeapons(level: Int(value("--wlv") ?? "5") ?? 5, set: 0)

@@ -222,10 +222,10 @@ extension Maps {
 extension Maps {
     /// Heads who can stand in for a deck's own, with the arena they keep: by station id, then deck.
     static let altBosses: [Int: [Int: [(Role, (String, RoomKind))]]] = [
-        0: [1: [(.shiftBoss, ("The Shift Boss's Pit", .mining))]],
+        0: [0: [(.joaoSilva, ("The Greenhouse", .hydroponics))], 1: [(.shiftBoss, ("The Shift Boss's Pit", .mining))]],
         1: [0: [(.chiefSurgeon, ("The Surgery Theatre", .medbay))]],
         2: [1: [(.blueshieldCommander, ("Blueshield Command", .security))]],
-        3: [0: [(.headChef, ("The Head Chef's Kitchen", .kitchen))]],
+        3: [0: [(.headChef, ("The Head Chef's Kitchen", .kitchen)), (.joaoSilva, ("The Rooftop Garden", .hydroponics))]],
         4: [0: [(.chiefGeneticist, ("The Gene Vault", .research))]],
         5: [2: [(.relayChief, ("The Relay Core", .telecomms))]],
         6: [0: [(.lionTamer, ("The Big Cage", .pens))]],

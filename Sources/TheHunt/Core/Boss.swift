@@ -75,6 +75,7 @@ extension Role {
         case .hydroDruid: [(.bloom, "SEED POD"), (.swirl, "VINES"), (.nova, "PHOTOSYNTHESIS")]
         case .quack: [(.bloom, "MYSTERY PILLS"), (.fan, "SECOND OPINION"), (.strikes, "MALPRACTICE")]
         case .stageMagician: [(.swirl, "CARD TRICK"), (.wall, "SAWN IN HALF"), (.bloom, "PULL A RABBIT")]
+        case .joaoSilva: [(.fan, "TOMATO TOSS"), (.bloom, "SEED BOMBS"), (.swirl, "CREEPING VINES"), (.strikes, "COMPOST HEAP"), (.nova, "POLLEN BURST")]
         default: [(.fan, "HERE IT COMES"), (.strikes, "AND THIS")]
         }
     }
@@ -108,6 +109,7 @@ extension Role {
         case .hydroDruid: "The Tomatoes Do As She Says"
         case .quack: "Licence Revoked, Enthusiasm Intact"
         case .stageMagician: "Calls It Magic. It Is Not Magic. Rude."
+        case .joaoSilva: "Just Some Guy. Grows Tomatoes. Somehow the Worst One."
         default: "Would Like a Word"
         }
     }

@@ -203,12 +203,16 @@ enum PeopleArt {
             $0.held = .medkit; $0.mask = C8(0xE8C040); $0.hat = .surgical; $0.hatColor = C8(0x9AE060) }
         case .stageMagician: L = Look().with { $0.top = C8(0xF4F4F4); $0.pants = C8(0x101014); $0.coat = C8(0x1A1A22); $0.trim = C8(0xC02060); $0.hat = .fedora; $0.hatColor = C8(0x101014)
             $0.held = .book; $0.gloves = C8(0xF8F8F8); $0.tie = C8(0xC02060); $0.smirk = true; $0.beard = C8(0x1A1A1A) }
+        // João Silva: a regular guy with a beard, in his gardening t-shirt and jeans, hatchet for the vines
+        case .joaoSilva: L = Look().with { $0.skin = C8(0xF0CDB0); $0.hair = C8(0x5A3A26); $0.hairStyle = 0; $0.beard = C8(0x5A3A26)
+            $0.top = C8(0x4F8A3E); $0.pants = C8(0x3E5E8A); $0.shoes = C8(0x5A4230); $0.belt = C8(0x7A5A2E); $0.held = .hatchet }
         // Death Squad: a black hardsuit, a red visor across the helmet, a rifle and a red flash on the chest
         case .deathSquad: L = Look().with { $0.top = C8(0x1C1C22); $0.pants = C8(0x141418); $0.shoes = C8(0x0E0E10); $0.armor = C8(0x2E3038); $0.belt = C8(0x5A1A1A)
             $0.hat = .helmet; $0.hatColor = C8(0x24262C); $0.visor = C8(0xA81E1E); $0.mask = C8(0x18181C); $0.gloves = C8(0x101014); $0.held = .rifle; $0.badge = C8(0xD02020) }
         case .xenoChief: L = Look().with { $0.top = C8(0x3A6A44); $0.pants = C8(0x2A4A30); $0.coat = C8(0xF4F6F8); $0.trim = C8(0x4CC060); $0.hat = .surgical; $0.hatColor = C8(0x4CC060); $0.badge = C8(0xF2CF55); $0.held = .syringeGun; $0.mask = C8(0x9AE0A8) }
         }
-        let a = vary(L), b = vary(L)
+        // João is João: always himself, never re-rolled
+        let a = r == .joaoSilva ? L : vary(L), b = r == .joaoSilva ? L : vary(L)
         // [plain, plain, veteran, veteran, elite, elite]: same people, better kit
         return [a, b, ranked(a, r, 1), ranked(b, r, 1), ranked(a, r, 2), ranked(b, r, 2)]
     }
