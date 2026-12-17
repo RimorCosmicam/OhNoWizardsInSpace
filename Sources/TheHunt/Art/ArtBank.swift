@@ -56,6 +56,10 @@ final class ArtBank {
     private(set) var borg: [[Int]] = []
     private(set) var chest: [Int] = []
     private(set) var shroom = 0
+    private(set) var lobArt: [[Int]] = []          // [Lobbed raw][tumble frame]
+    private(set) var lobMark: [[Int]] = []         // [Lobbed raw][frame]
+    private(set) var cleaver: [Int] = []           // [spin frame]
+    private(set) var fuse: [Int] = []
     private(set) var telly: [Int] = []
     private(set) var drone: [Int] = []
     private(set) var mech: [[Int]] = []
@@ -150,6 +154,11 @@ final class ArtBank {
         borg = (0..<3).map { dir in (0..<3).map { a.add(PeopleArt.borg(dir: dir, frame: $0)) } }
         chest = [a.add(StationArt.chest(open: false)), a.add(StationArt.chest(open: true))]
         shroom = a.add(StationArt.shroom())
+        lobArt = (0..<3).map { k in (0..<4).map { a.add(StationArt.turned(StationArt.lobbed(k), $0)) } }
+        let marks: [(Int, C8)] = [(34, C8(0x9CFF5A)), (42, C8(0x9AD8FF)), (56, C8(0xFF5A3A))]
+        lobMark = marks.map { m in (0..<4).map { a.add(StationArt.landingMark(radius: m.0, color: m.1, frame: $0)) } }
+        fuse = (0..<3).map { a.add(StationArt.fuseSpark($0)) }
+        cleaver = (0..<4).map { a.add(StationArt.turned(StationArt.cleaver(), $0)) }
         telly = [a.add(StationArt.telly(zap: false)), a.add(StationArt.telly(zap: true))]
         drone = (0..<2).map { a.add(PeopleArt.drone(frame: $0)) }
         mech = (0..<3).map { dir in (0..<3).map { a.add(PeopleArt.mech(dir: dir, frame: $0)) } }

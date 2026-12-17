@@ -522,14 +522,20 @@ final class SceneBuilder {
             sorted(p.y - 2, inst(art.shroom, center: p + V2(wob, m.height + 6), flash: m.landed && m.fuse < 0.15 ? 0.8 : 0))
         }
         for l in g.lobs {
-            let p = l.pos
+            let p = l.pos, k = l.kind.rawValue
+            let left = max(0, l.dur - l.t)
+            // where it will land: blinks faster as it comes down
+            let mf = Int(clock * (left < 0.35 ? 16 : 8)) % 4
+            world.append(inst(art.lobMark[k][mf], center: l.to, tint: V4(1, 1, 1, left < 0.35 ? 1 : 0.8)))
             world.append(inst(art.shadowS, center: p + V2(0, -2), tint: V4(1, 1, 1, 0.6)))
-            let col: V4 = l.kind == .acid ? V4(0.45, 1, 0.3, 1) : (l.kind == .frost ? V4(0.4, 0.65, 1, 1) : V4(0.25, 0.4, 0.2, 1))
-            let q = p + V2(0, l.height + 4)
-            overlay.append(Inst(pos: q, size: V2(5, 6), uv: .zero, color: V4(0.1, 0.1, 0.12, 1), fx: V4(0, 0, 1, 0)))
-            overlay.append(Inst(pos: q, size: V2(3, 4), uv: .zero, color: col, fx: V4(0, Float(l.t * 12), 1, 0)))
-            if l.kind != .grenade { fx.append(effect(8, q, V2(14, 14), col * V4(1, 1, 1, 0.6))) }
-            else if Int(l.t * 10) % 2 == 0 { fx.append(effect(8, q, V2(10, 10), V4(1, 0.3, 0.2, 0.8))) }
+            let tumble = Int(l.t * 14 + l.seed * 4) % 4
+            let q = p + V2(0, l.height + 8)
+            overlay.append(inst(art.lobArt[k][tumble], center: q))
+            if l.kind == .grenade {
+                // the fuse rides the pin ring round as it tumbles (y is up in the world)
+                let ring: [V2] = [V2(-4, 8), V2(8, 4), V2(4, -8), V2(-8, -4)]
+                overlay.append(inst(art.fuse[Int(clock * 18) % 3], center: q + ring[tumble]))
+            }
         }
         for e in g.enemies where visible(e.pos) && !e.dead {
             if e.shielded {
@@ -676,7 +682,7 @@ final class SceneBuilder {
             let col = palette[max(0, min(palette.count - 1, s.color))]
             if s.color == 4 {
                 // spinning cleaver
-                overlay.append(Inst(pos: s.pos, size: V2(10, 4), uv: .zero, color: col, fx: V4(0, clock * 20 + s.seed * 6, 1, 0)))
+                overlay.append(inst(art.cleaver[Int(clock * 20 + s.seed * 6) % 4], center: s.pos))
             } else {
                 let sz: Float = s.damage >= 15 ? 12 : 9
                 overlay.append(effect(15, s.pos, V2(sz, sz), col))

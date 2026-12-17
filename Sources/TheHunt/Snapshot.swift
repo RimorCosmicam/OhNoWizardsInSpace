@@ -104,6 +104,19 @@ enum Snapshot {
             }
             return
         }
+        if args.contains("--lobs") {
+            // grenades, flasks and canisters mid-flight around the wizard, plus a cleaver: are they readable?
+            game.debugStart(station: 0, wizard: 0)
+            for _ in 0..<5 { game.update(dt: dt, input: FrameInput()) }
+            game.enemies.removeAll()
+            let c = game.playerPos
+            for (i, k) in [Lobbed.grenade, .acid, .frost, .grenade, .grenade].enumerated() {
+                let from = c + V2(Float(i - 2) * 90, 150), to = c + V2(Float(i - 2) * 80, -40 + Float(i % 2) * 70)
+                game.lobs.append(Lob(from: from, to: to, t: 0.25 + Float(i) * 0.18, dur: 1.1, kind: k, damage: 10, seed: Float(i)))
+            }
+            write(renderer.renderOffscreen(width: w, height: h), w, h, to: "\(base)_lobs.png")
+            return
+        }
         if let v = value("--bossfight") {
             // walk into a deck's boss room with a decent kit and fight: frames at the given seconds
             let parts = v.split(separator: ",").compactMap { Int($0) }

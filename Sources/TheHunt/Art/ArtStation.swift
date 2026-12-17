@@ -1416,3 +1416,102 @@ extension StationArt {
         return c
     }
 }
+
+extension StationArt {
+    /// A copy turned a quarter turn clockwise, `turns` times (tumbling thrown things).
+    static func turned(_ src: PixelCanvas, _ turns: Int) -> PixelCanvas {
+        var c = src
+        for _ in 0..<(turns & 3) {
+            let r = PixelCanvas(c.h, c.w)
+            for y in 0..<c.h { for x in 0..<c.w { let p = c.get(x, y); if p.a > 0 { r.set(c.h - 1 - y, x, p) } } }
+            c = r
+        }
+        return c
+    }
+
+    /// Thrown things (18×18), upright: 0 acid flask, 1 frost canister, 2 pin grenade.
+    static func lobbed(_ kind: Int) -> PixelCanvas {
+        let c = PixelCanvas(18, 18)
+        switch kind {
+        case 0:
+            // round-bottom flask of bubbling acid, cork in the neck
+            c.rect(7, 0, 4, 3, C8(0xB08450)); c.hline(7, 10, 0, C8(0xD0A470))
+            c.rect(6, 3, 6, 4, C8(0xD8F0E8))
+            c.ball(9, 11.5, 6, C8(0xD8F0E8))
+            c.ball(9, 12, 4.8, C8(0x7CF04A))
+            c.hline(5, 13, 9, C8(0xB8FF80))
+            c.set(7, 11, C8(0xE8FFD0)); c.set(11, 13, C8(0xE8FFD0)); c.set(8, 14, C8(0xC8FF98)); c.set(10, 10, C8(0xE8FFD0))
+            c.set(5, 5, C8(0xFFFFFF)); c.set(4, 9, C8(0xFFFFFF)); c.set(4, 10, C8(0xFFFFFF))
+        case 1:
+            // pressurised canister, white with a blue band, frost on the shoulder, valve on top
+            c.rect(8, 0, 2, 2, C8(0xB0BAC6)); c.rect(5, 2, 8, 1, C8(0x6A7480))
+            c.shaded(4, 3, 10, 14, C8(0xE8EEF4))
+            c.rect(4, 8, 10, 4, C8(0x3A82E8)); c.hline(4, 13, 8, C8(0x7AB4FF))
+            c.set(6, 5, C8(0xFFFFFF)); c.set(9, 4, C8(0xBFE4FF)); c.set(11, 6, C8(0xBFE4FF))
+            c.set(7, 10, C8(0xFFFFFF)); c.set(10, 14, C8(0x9AD8FF))
+        default:
+            // pin grenade: bright olive pineapple body, steel spoon lever, yellow pin ring
+            c.ball(9, 11, 6.2, C8(0x7A9A36))
+            for y in [8, 11, 14] { c.hline(3, 15, y, C8(0x4E6420)) }
+            for x in [6, 9, 12] { c.vline(x, 5, 16, C8(0x4E6420)) }
+            c.set(6, 7, C8(0xC8E878)); c.set(7, 7, C8(0xB0D060)); c.set(5, 9, C8(0xB0D060)); c.set(7, 10, C8(0xC8E878))
+            c.rect(7, 2, 5, 3, C8(0x9AA0AA)); c.hline(7, 11, 2, C8(0xD0D4DC))
+            c.line(12, 2, 14, 8, C8(0xC8CCD4)); c.line(13, 2, 15, 8, C8(0x8A8E96))
+            c.set(4, 1, C8(0xF0D040)); c.set(5, 0, C8(0xF0D040)); c.set(6, 1, C8(0xF0D040)); c.set(5, 2, C8(0xF0D040)); c.set(4, 2, C8(0xF0D040))
+        }
+        c.outline(0.2)
+        return c
+    }
+
+    /// The grenade's lit fuse (7×7): a sputtering spark, 3 frames.
+    static func fuseSpark(_ frame: Int) -> PixelCanvas {
+        let c = PixelCanvas(7, 7)
+        let hot = C8(0xFFF6C0), warm = C8(0xFFB030), red = C8(0xF04A20)
+        c.set(3, 3, hot)
+        switch frame {
+        case 0: c.set(2, 3, warm); c.set(4, 3, warm); c.set(3, 2, warm); c.set(3, 4, warm); c.set(1, 1, red); c.set(5, 5, red)
+        case 1: c.set(2, 2, warm); c.set(4, 4, warm); c.set(4, 2, warm); c.set(2, 4, warm); c.set(3, 0, red); c.set(6, 3, red); c.set(0, 4, red)
+        default: c.set(3, 2, warm); c.set(2, 3, warm); c.set(1, 3, red); c.set(5, 1, red); c.set(4, 5, red); c.set(3, 6, red)
+        }
+        return c
+    }
+
+    /// Thrown cleaver (14×7): steel blade, wooden handle.
+    static func cleaver() -> PixelCanvas {
+        let c = PixelCanvas(14, 7)
+        c.rect(5, 0, 8, 5, C8(0xC8CCD4))
+        c.hline(5, 12, 0, C8(0xF0F4F8)); c.hline(5, 12, 4, C8(0x8A8E98))
+        c.set(11, 1, C8(0x3A3C44))
+        c.rect(1, 2, 4, 2, C8(0x7A4A26)); c.set(2, 2, C8(0xA06A3A))
+        c.outline(0.25)
+        return c
+    }
+
+    /// Where a thrown thing lands: a dashed ring the size of what it hits, with four chevrons
+    /// pointing in. Frames march the dashes round and pull the chevrons in.
+    static func landingMark(radius: Int, color: C8, frame: Int) -> PixelCanvas {
+        let s = radius * 2 + 5, cx = Float(s) / 2
+        let c = PixelCanvas(s, s)
+        let r = Float(radius)
+        for y in 0..<s { for x in 0..<s {
+            let dx = Float(x) + 0.5 - cx, dy = Float(y) + 0.5 - cx
+            let d = (dx * dx + dy * dy).squareRoot()
+            guard abs(d - r) < 1.1 else { continue }
+            let a = atan2(dy, dx) / (2 * Float.pi) + 0.5
+            let k = Int(a * 28 + Float(frame) * 0.5)
+            if k % 2 == 0 { c.set(x, y, color) }
+        }}
+        let inset = 4 + (frame % 2) * 3
+        let mid = Int(cx)
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let tipX = mid + dx * (radius - inset - 4), tipY = mid + dy * (radius - inset - 4)
+            for k in 0..<4 {
+                // a V of pixels pointing at the centre
+                let bx = tipX + dx * k, by = tipY + dy * k
+                c.set(bx + dy * k, by + dx * k, color); c.set(bx - dy * k, by - dx * k, color)
+            }
+        }
+        c.outline(0.35)
+        return c
+    }
+}
