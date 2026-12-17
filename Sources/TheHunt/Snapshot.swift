@@ -169,7 +169,7 @@ enum Snapshot {
         if args.contains("--map") {
             for (n, def) in Maps.all.enumerated() {
                 for seedK in 0..<2 {
-                    let st = Station(def, floor: seedK % def.floors.count, seed: UInt64(1000 + seedK * 77 + n))
+                    let st = Station(def, floor: seedK == 0 ? 0 : def.floors.count - 1, seed: UInt64(1000 + seedK * 77 + n))
                     let S = 4, W = st.w * S, H = st.h * S
                     var px = [UInt8](repeating: 0, count: W * H * 4)
                     for ty in 0..<st.h {

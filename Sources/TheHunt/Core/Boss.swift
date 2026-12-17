@@ -1,9 +1,15 @@
 import Foundation
+#if canImport(simd)
+import simd
+#endif
 
 /// Boss fights: an entrance, signature moves with clear tells, a stage to fight on and a proper send-off.
 /// The heads still use their normal attacks between moves; the moves are what makes them bosses.
 
-enum BossMove { case slam, strikes, spiral, charge, nova }
+/// slam: shockwave rings; strikes: marked spots that blow up; spiral: rotating arms; charge: a rush into the wall;
+/// nova: rings with one safe slot; fan: aimed shotgun volleys; wall: a sweeping line of bullets with a gap;
+/// bloom: slow orbs that burst into rings; swirl: two rings that curve in opposite directions and cross.
+enum BossMove { case slam, strikes, spiral, charge, nova, fan, wall, bloom, swirl }
 
 /// An expanding shockwave: hurts once if you're standing in its band.
 struct Shock { var pos: V2; var r: Float; var maxR: Float; var speed: Float; var dmg: Float; var color: V4; var hit = false }
@@ -11,20 +17,65 @@ struct Shock { var pos: V2; var r: Float; var maxR: Float; var speed: Float; var
 struct StrikeMark { var pos: V2; var t: Float; var dur: Float; var radius: Float; var dmg: Float; var color: V4; var acid = false }
 
 extension Role {
-    /// Signature moves in the order they unlock (one more each phase).
+    /// Signature moves in the order they unlock: heads open with two, add one each phase and the whole set
+    /// at the end; mini-bosses add one per phase.
     var bossMoves: [(BossMove, String)] {
         switch self {
-        case .hop: [(.strikes, "RUBBER STAMP"), (.spiral, "PAPERWORK STORM"), (.nova, "FILING FRENZY")]
-        case .quartermaster: [(.charge, "FORKLIFT RUSH"), (.strikes, "CRATE DROP"), (.slam, "CARGO SLAM")]
-        case .cmo: [(.strikes, "SYRINGE RAIN"), (.nova, "DEFIBRILLATE"), (.spiral, "PILL SPIRAL")]
-        case .chiefEngineer: [(.slam, "WRENCH QUAKE"), (.spiral, "ARC WELDER"), (.strikes, "PIPE BURST")]
-        case .researchDirector: [(.strikes, "ORBITAL TEST"), (.spiral, "TESLA COIL"), (.slam, "GRAVITY PULSE")]
-        case .hos: [(.charge, "RIOT TACKLE"), (.strikes, "FLASHBANGS"), (.spiral, "SUPPRESSING FIRE")]
-        case .captain: [(.spiral, "COMMAND AUTHORITY"), (.charge, "CAPTAIN'S CHARGE"), (.strikes, "ORBITAL STRIKE"), (.slam, "ABANDON SHIP")]
-        case .ntRep: [(.strikes, "THE AUDIT"), (.spiral, "LEGALESE"), (.nova, "TERMINATION")]
-        case .xenoChief: [(.slam, "XENO ROAR"), (.strikes, "SPORE BURST"), (.spiral, "HIVE SPIRAL")]
-        case .clown: [(.charge, "HONK RUSH")]
-        default: [(.strikes, "HERE IT COMES")]
+        case .hop: [(.strikes, "RUBBER STAMP"), (.fan, "MEMO FAN"), (.wall, "RED TAPE"), (.bloom, "PAPERWORK STORM"), (.nova, "FILING FRENZY")]
+        case .quartermaster: [(.charge, "FORKLIFT RUSH"), (.fan, "CRATE SPRAY"), (.wall, "CONVEYOR BELT"), (.strikes, "CRATE DROP"), (.slam, "CARGO SLAM")]
+        case .cmo: [(.bloom, "PILL BLOOM"), (.strikes, "SYRINGE RAIN"), (.swirl, "IV DRIP"), (.nova, "DEFIBRILLATE"), (.spiral, "PILL SPIRAL")]
+        case .chiefEngineer: [(.slam, "WRENCH QUAKE"), (.wall, "PIPE BURST"), (.spiral, "ARC WELDER"), (.bloom, "STEAM VENTS"), (.strikes, "LOOSE BOLTS")]
+        case .researchDirector: [(.swirl, "TESLA COIL"), (.strikes, "ORBITAL TEST"), (.bloom, "UNSTABLE SAMPLES"), (.slam, "GRAVITY PULSE"), (.spiral, "PARTICLE BEAM")]
+        case .hos: [(.fan, "SUPPRESSING FIRE"), (.charge, "RIOT TACKLE"), (.strikes, "FLASHBANGS"), (.wall, "RIOT LINE"), (.nova, "LETHAL FORCE")]
+        case .captain: [(.fan, "CAPTAIN'S VOLLEY"), (.spiral, "COMMAND AUTHORITY"), (.charge, "CAPTAIN'S CHARGE"), (.wall, "ALL HANDS"), (.strikes, "ORBITAL STRIKE"), (.slam, "ABANDON SHIP")]
+        case .ntRep: [(.wall, "THE AUDIT"), (.swirl, "LEGALESE"), (.fan, "FINE PRINT"), (.bloom, "PAPER TRAIL"), (.nova, "TERMINATION")]
+        case .xenoChief: [(.bloom, "SPORE BURST"), (.swirl, "HIVE SPIRAL"), (.slam, "XENO ROAR"), (.strikes, "ACID RAIN"), (.nova, "MOLT")]
+        case .concierge: [(.fan, "TURNDOWN SERVICE"), (.charge, "EXPRESS CHECK-IN"), (.wall, "VELVET ROPE"), (.bloom, "ROOM SERVICE"), (.spiral, "REVOLVING DOOR")]
+        case .pitBoss: [(.fan, "DEALER'S SPREAD"), (.spiral, "ROULETTE"), (.wall, "HOUSE EDGE"), (.strikes, "LOADED DICE"), (.nova, "JACKPOT")]
+        case .tycoon: [(.bloom, "GOLD RAIN"), (.fan, "HOSTILE TAKEOVER"), (.spiral, "COMPOUND INTEREST"), (.wall, "MARKET CRASH"), (.nova, "GOLDEN PARACHUTE"), (.strikes, "AIRDROP")]
+        case .headVirologist: [(.bloom, "OUTBREAK"), (.swirl, "MUTATION"), (.strikes, "CONTAGION"), (.nova, "PANDEMIC"), (.wall, "QUARANTINE")]
+        case .opCommander: [(.fan, "BREACH AND CLEAR"), (.charge, "SHIELD RUSH"), (.strikes, "AIRSTRIKE"), (.wall, "FIRING LINE"), (.spiral, "SUPPRESSION")]
+        case .overseer: [(.swirl, "MIND SPIRAL"), (.nova, "PSYCHIC SCREAM"), (.bloom, "THOUGHT BOMBS"), (.wall, "THE GAZE"), (.spiral, "OBSERVATION"), (.strikes, "PREDICTION")]
+        case .harbormaster: [(.charge, "HULL RAM"), (.wall, "BROADSIDE"), (.fan, "HARPOON SPREAD"), (.slam, "DRY DOCK"), (.strikes, "DEPTH CHARGES")]
+        case .cryoMatron: [(.bloom, "ICE PILLS"), (.swirl, "BLIZZARD"), (.nova, "FLASH FREEZE"), (.wall, "COLD FRONT"), (.strikes, "HAILSTORM")]
+        case .listener: [(.swirl, "FEEDBACK LOOP"), (.spiral, "SIGNAL SWEEP"), (.wall, "STATIC WALL"), (.bloom, "NUMBERS STATION"), (.nova, "DEAD AIR")]
+        case .ringmaster: [(.fan, "WHIP CRACK"), (.charge, "GRAND ENTRANCE"), (.spiral, "THREE RINGS"), (.bloom, "FIREWORKS"), (.wall, "TIGHTROPE")]
+        case .deanOfHonk: [(.fan, "PIE BARRAGE"), (.bloom, "CONFETTI"), (.swirl, "HONK SYMPHONY"), (.wall, "CLOWN CAR"), (.nova, "FINAL EXAM")]
+        case .honkmother: [(.bloom, "HOLY PIES"), (.swirl, "THE HONKENING"), (.spiral, "BANANA HALO"), (.wall, "SLIP 'N' SLIDE"), (.nova, "JUDGEMENT HONK"), (.slam, "BIG SHOES")]
+        case .drillSergeant: [(.fan, "DRILL VOLLEY"), (.charge, "DOUBLE TIME"), (.wall, "FORMATION"), (.strikes, "MORTAR DRILL"), (.slam, "DROP AND GIVE ME TWENTY")]
+        case .uplinkBroker: [(.fan, "SPECIAL OFFER"), (.bloom, "CRATE DELIVERY"), (.wall, "PRICE WALL"), (.swirl, "TELECRYSTALS"), (.strikes, "ORBITAL UPLINK")]
+        case .warlord: [(.fan, "BULLDOG SHOTGUN"), (.charge, "WAR CRY"), (.strikes, "NUKE DRILL"), (.wall, "SHIELD WALL"), (.spiral, "LIGHT MACHINE GUN"), (.slam, "GROUND POUND")]
+        case .foreman: [(.slam, "HAMMER DOWN"), (.wall, "CONVEYOR"), (.strikes, "SLAG DROP"), (.fan, "RIVET GUN"), (.bloom, "MOLTEN SPLASH")]
+        case .crystalWarden: [(.bloom, "CRYSTAL SEEDS"), (.spiral, "PRISM"), (.swirl, "REFRACTION"), (.nova, "SHATTER"), (.wall, "LATTICE")]
+        case .magistrate: [(.wall, "THE VERDICT"), (.fan, "OBJECTION"), (.swirl, "CROSS-EXAMINATION"), (.strikes, "GAVEL"), (.nova, "LIFE SENTENCE")]
+        case .champion: [(.charge, "BULL RUSH"), (.fan, "SPEAR VOLLEY"), (.slam, "ARENA QUAKE"), (.wall, "SHIELD WALL"), (.strikes, "CROWD THROWS STUFF")]
+        case .fleetAdmiral: [(.fan, "BROADSIDE"), (.wall, "FLEET LINE"), (.spiral, "FLAK SCREEN"), (.strikes, "ORBITAL BOMBARDMENT"), (.bloom, "CLUSTER MUNITIONS"), (.nova, "EXTERMINATUS")]
+        case .shiftBoss: [(.charge, "OVERTIME"), (.slam, "DRILL QUAKE"), (.fan, "ORE SPRAY"), (.wall, "MINE CART"), (.strikes, "CAVE-IN")]
+        case .chiefSurgeon: [(.fan, "SCALPEL TOSS"), (.swirl, "SUTURES"), (.bloom, "ANESTHETIC"), (.wall, "TRIAGE"), (.nova, "CODE BLUE")]
+        case .blueshieldCommander: [(.charge, "BODYGUARD RUSH"), (.wall, "HUMAN SHIELD"), (.fan, "WARNING SHOTS"), (.slam, "TAKE THE HIT"), (.spiral, "PERIMETER")]
+        case .headChef: [(.fan, "KNIFE THROW"), (.bloom, "FLAMBE"), (.wall, "THE PASS"), (.swirl, "WHISK"), (.strikes, "ORDERS UP")]
+        case .chiefGeneticist: [(.swirl, "DOUBLE HELIX"), (.bloom, "MUTAGEN"), (.fan, "GENE GUN"), (.nova, "SPLICE"), (.strikes, "CLONING VATS")]
+        case .relayChief: [(.wall, "WHITEOUT"), (.spiral, "RELAY SWEEP"), (.bloom, "ICICLES"), (.charge, "AVALANCHE"), (.nova, "SIGNAL BOOST")]
+        case .lionTamer: [(.charge, "LION LEAP"), (.fan, "WHIP CRACK"), (.strikes, "HOOP OF FIRE"), (.swirl, "CIRCUS RING"), (.slam, "ROAR")]
+        case .armsDealer: [(.fan, "FREE SAMPLES"), (.wall, "BULK ORDER"), (.bloom, "GRENADE BUNDLE"), (.spiral, "MINIGUN DEMO"), (.strikes, "LIVE FIRE")]
+        case .furnaceMaster: [(.bloom, "SPARKS"), (.slam, "BELLOWS"), (.wall, "MOLTEN TIDE"), (.spiral, "BLAST FURNACE"), (.strikes, "SLAG RAIN")]
+        case .auditorGeneral: [(.wall, "THE LEDGER"), (.fan, "RED INK"), (.swirl, "RECONCILIATION"), (.bloom, "TAX BRACKETS"), (.nova, "INSOLVENCY")]
+        // mini-bosses
+        case .clown: [(.charge, "HONK RUSH"), (.fan, "PIE SPREAD"), (.bloom, "BALLOON ANIMALS")]
+        case .mime: [(.wall, "INVISIBLE WALL"), (.fan, "SILENT VOLLEY"), (.swirl, "MIMED SPIRAL")]
+        case .cargoKing: [(.charge, "ROYAL DECREE"), (.fan, "TRIBUTE"), (.strikes, "CRATE DROP")]
+        case .atmosPriest: [(.swirl, "HOLY GAS"), (.nova, "PRESSURE HYMN"), (.wall, "WINDOW OF ATMOSIA")]
+        case .rogueChemist: [(.bloom, "UNLABELLED BEAKERS"), (.swirl, "FUMES"), (.strikes, "SPILL")]
+        case .madRoboticist: [(.fan, "SPARE PARTS"), (.spiral, "ROTOR"), (.wall, "ASSEMBLY LINE")]
+        case .slimeRancher: [(.bloom, "SLIME EGGS"), (.fan, "LASSO"), (.swirl, "STAMPEDE")]
+        case .validHunter: [(.fan, "BUCKSHOT"), (.charge, "HUNT"), (.wall, "CROSSFIRE")]
+        case .bartenderLegend: [(.bloom, "MOLOTOV COCKTAIL"), (.fan, "SLIDE ONE DOWN THE BAR"), (.swirl, "SHAKEN NOT STIRRED")]
+        case .carpWrangler: [(.charge, "CARP SURF"), (.fan, "FISH FLING"), (.wall, "SCHOOL OF CARP")]
+        case .tiderLord: [(.fan, "TOOLBOX TOSS"), (.charge, "GREYTIDE"), (.strikes, "STUNPROD RAIN")]
+        case .hydroDruid: [(.bloom, "SEED POD"), (.swirl, "VINES"), (.nova, "PHOTOSYNTHESIS")]
+        case .quack: [(.bloom, "MYSTERY PILLS"), (.fan, "SECOND OPINION"), (.strikes, "MALPRACTICE")]
+        case .stageMagician: [(.swirl, "CARD TRICK"), (.wall, "SAWN IN HALF"), (.bloom, "PULL A RABBIT")]
+        default: [(.fan, "HERE IT COMES"), (.strikes, "AND THIS")]
         }
     }
 
@@ -41,6 +92,22 @@ extension Role {
         case .ntRep: "The Company's Smile"
         case .xenoChief: "Talks to the Slimes. They Answer."
         case .clown: "It Has Seen You. It Is Honking."
+        case .shiftBoss: "Clocks You Out. Permanently."
+        case .chiefSurgeon: "Will Operate. Has Not Asked."
+        case .blueshieldCommander: "Guards the Captain. I Am Not the Captain."
+        case .headChef: "Yells. Mostly Yells. Also Knives."
+        case .chiefGeneticist: "Has Three Arms Now. Wants Mine."
+        case .relayChief: "Hears Every Signal. Answers None."
+        case .lionTamer: "The Lions Are Carp. Nobody Told Them."
+        case .armsDealer: "Everything Must Go. Into Me."
+        case .furnaceMaster: "Keeps the Fire. Wants to Add a Wizard."
+        case .auditorGeneral: "Has Found Discrepancies. I Am the Discrepancy."
+        case .bartenderLegend: "Last Call Was an Hour Ago"
+        case .carpWrangler: "Rides the Fish. The Fish Is Furious."
+        case .tiderLord: "Sovereign of the Maintenance Tunnels"
+        case .hydroDruid: "The Tomatoes Do As She Says"
+        case .quack: "Licence Revoked, Enthusiasm Intact"
+        case .stageMagician: "Calls It Magic. It Is Not Magic. Rude."
         default: "Would Like a Word"
         }
     }
@@ -56,7 +123,8 @@ extension Game {
     func beginBossIntro(_ r: Room) {
         bossIntroT = r.event == .boss ? Game.bossIntroLength : 1.5
         bossIntroMax = bossIntroT
-        bossMove = nil; bossMoveT = 0; bossMoveK = 0
+        bossMove = nil; bossMoveT = 0; bossMoveK = 0; bossLastMove = -1; bossFresh = false
+        bossCalled.removeAll()
         bossMoveCD = 1.6
         shocks.removeAll(); strikes.removeAll()
         play(.shutter, minInterval: 0)
@@ -100,18 +168,25 @@ extension Game {
         let role = enemies[bi].role
         let list = role.bossMoves
         let head = bossFightRoom
-        let unlocked = min(list.count, head ? bossPhase + 1 + (bossPhase >= 2 ? 1 : 0) : 1)
+        let unlocked = min(list.count, head ? 2 + bossPhase + (bossPhase >= 2 ? 9 : 0) : 1 + bossPhase)
         if bossMove == nil {
             bossMoveCD -= dt
             guard bossMoveCD <= 0, enemies[bi].dashT <= 0, enemies[bi].burstLeft <= 0 else { return }
-            let pick = list[bossMoveK % max(1, unlocked)]
+            // never the same move twice running; the newest one unlocked comes first
+            var k: Int
+            if bossMoveK == 0 || bossFresh { k = unlocked - 1; bossFresh = false }
+            else { k = rng.int(max(1, unlocked)); if unlocked > 1 && k == bossLastMove { k = (k + 1 + rng.int(unlocked - 1)) % unlocked } }
+            k = max(0, min(list.count - 1, k))
+            let pick = list[k]
+            bossLastMove = k
             bossMoveK += 1
             bossMove = pick.0
             bossMoveT = 0
-            bossCallout = pick.1
-            bossCalloutT = 0
+            // the name goes up once per fight, the first time it's used
+            if !bossCalled.contains(pick.1) { bossCalled.insert(pick.1); bossCallout = pick.1; bossCalloutT = 0 }
             bossAim = (playerPos - enemies[bi].pos).normalized
             bossCharges = bossPhase >= 1 && head ? 2 : 1
+            bossGap = rng.range(-0.6, 0.6)
             if pick.0 == .strikes { placeStrikes(bi) }
             play(.chime, minInterval: 0)
             return
@@ -180,6 +255,69 @@ extension Game {
                     if bossCharges > 0 { bossMoveT = 0.25; bossAim = (playerPos - q).normalized } else { done = true }
                 }
             }
+        case .fan:
+            // aimed shotgun volleys: each one a little wider, the gaps shifted half a step so you weave
+            let volleys = 3 + (bossPhase >= 2 ? 1 : 0)
+            for v in 0..<volleys where crossed(0.45 + Float(v) * 0.38 / fast) {
+                let n = 5 + 2 * min(2, bossPhase)
+                let spread: Float = 0.9 + 0.1 * Float(bossPhase)
+                let aim = (playerPos - origin).angle
+                for j in 0..<n {
+                    let a = aim - spread / 2 + spread * (Float(j) + (v % 2 == 0 ? 0 : 0.5)) / Float(n - 1)
+                    shots.append(Shot(pos: origin + V2.polar(a, 14), vel: V2.polar(a, 150 * fast), damage: 6, life: 4, seed: rng.float(), color: 2, accel: 70))
+                }
+                play(.turretShot, minInterval: 0)
+            }
+            done = t > 0.6 + Float(volleys) * 0.38 / fast
+        case .wall:
+            // a line of bullets across the arena marching at you, one gap to slip through
+            let walls = 2 + min(1, bossPhase)
+            for w in 0..<walls where crossed(0.6 + Float(w) * 0.9) {
+                let dir = (playerPos - p).normalized, side = dir.perp
+                // the wall starts level with the boss, centred on you sideways; the gap sits a little off your line
+                let along = simd_dot(playerPos - p, side)
+                let gap = (bossGap + (w % 2 == 0 ? 0.35 : -0.35)) * 110
+                var o: Float = -280
+                while o <= 280 {
+                    if abs(o - gap) > 30 {
+                        let q = p + side * (along + o) + dir * 8
+                        let ti = station.index(at: q)
+                        if ti >= 0 && !station.blocksShot(ti) {
+                            shots.append(Shot(pos: q, vel: dir * 115 * fast, damage: 7, life: 5, seed: rng.float(), color: 5, delay: 0.25))
+                        }
+                    }
+                    o += 16
+                }
+                shake = max(shake, 3); play(.shutter, minInterval: 0)
+            }
+            done = t > 0.9 + Float(walls) * 0.9
+        case .bloom:
+            // slow orbs drifting out, each bursting into a ring
+            let orbs = 4 + bossPhase
+            if crossed(0.6) {
+                let aim = (playerPos - origin).angle
+                for j in 0..<orbs {
+                    let a = aim + (Float(j) - Float(orbs - 1) / 2) * 0.5
+                    shots.append(Shot(pos: origin + V2.polar(a, 16), vel: V2.polar(a, 95), damage: 14, life: 6, seed: rng.float(), color: 6,
+                                      accel: -30, split: 8 + 2 * bossPhase, pop: 0.9 + Float(j % 2) * 0.35))
+                }
+                play(.nova, minInterval: 0)
+            }
+            done = t > 2.0
+        case .swirl:
+            // two rings curling opposite ways, crossing in a lattice you have to read
+            let rings = 2 + min(1, bossPhase)
+            for r in 0..<rings where crossed(0.55 + Float(r) * 0.55) {
+                let n = 14 + 2 * bossPhase
+                let a0 = rng.range(0, 2 * .pi)
+                for j in 0..<n {
+                    let a = a0 + Float(j) / Float(n) * 2 * .pi
+                    shots.append(Shot(pos: origin + V2.polar(a, 14), vel: V2.polar(a, 135), damage: 6, life: 5, seed: rng.float(), color: r % 2 == 0 ? 1 : 6,
+                                      turn: r % 2 == 0 ? 0.75 : -0.75))
+                }
+                play(.nova, minInterval: 0)
+            }
+            done = t > 0.9 + Float(rings) * 0.55
         case .nova:
             for (k, at) in [Float(0.7), 1.05, 1.4].enumerated() where crossed(at) && (k < 2 || bossPhase >= 1) {
                 let n = 22

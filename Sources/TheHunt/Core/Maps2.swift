@@ -214,3 +214,45 @@ extension Maps {
         ],
         meltdown: true, company: "Nanotrasen Central Command", motto: "All stations. All hands. All your fault.")
 }
+
+// MARK: - Boss pools
+
+/// Every deck draws its head (and its side-room legend) from a pool, so a station plays out differently
+/// from run to run. The deck's own head is always in its pool; these are the others who might be on shift.
+extension Maps {
+    /// Heads who can stand in for a deck's own, with the arena they keep: by station id, then deck.
+    static let altBosses: [Int: [Int: [(Role, (String, RoomKind))]]] = [
+        0: [1: [(.shiftBoss, ("The Shift Boss's Pit", .mining))]],
+        1: [0: [(.chiefSurgeon, ("The Surgery Theatre", .medbay))]],
+        2: [1: [(.blueshieldCommander, ("Blueshield Command", .security))]],
+        3: [0: [(.headChef, ("The Head Chef's Kitchen", .kitchen))]],
+        4: [0: [(.chiefGeneticist, ("The Gene Vault", .research))]],
+        5: [2: [(.relayChief, ("The Relay Core", .telecomms))]],
+        6: [0: [(.lionTamer, ("The Big Cage", .pens))]],
+        7: [1: [(.armsDealer, ("The Arms Bazaar", .vault))]],
+        8: [1: [(.furnaceMaster, ("The Blast Furnace", .reactor))]],
+        9: [0: [(.auditorGeneral, ("The Audit Chamber", .captain))]],
+    ]
+
+    /// Legends who may also be lurking in a deck's side room.
+    static let altMinibosses: [Int: [Int: [Role]]] = [
+        0: [0: [.tiderLord], 1: [.carpWrangler], 2: [.tiderLord]],
+        1: [0: [.quack], 1: [.stageMagician], 2: [.hydroDruid]],
+        2: [0: [.tiderLord], 1: [.bartenderLegend], 2: [.stageMagician]],
+        3: [0: [.bartenderLegend], 1: [.stageMagician, .bartenderLegend], 2: [.hydroDruid]],
+        4: [0: [.quack], 1: [.carpWrangler], 2: [.hydroDruid]],
+        5: [0: [.carpWrangler], 1: [.quack], 2: [.tiderLord]],
+        6: [0: [.stageMagician], 1: [.carpWrangler], 2: [.stageMagician]],
+        7: [0: [.tiderLord], 1: [.bartenderLegend], 2: [.carpWrangler]],
+        8: [0: [.tiderLord], 1: [.hydroDruid], 2: [.quack]],
+        9: [0: [.bartenderLegend], 1: [.carpWrangler, .stageMagician], 2: [.quack]],
+    ]
+
+    static func bossPool(_ def: StationDef, _ k: Int) -> [(Role, (String, RoomKind))] {
+        [(def.floors[k].boss, def.floors[k].bossRoom)] + (altBosses[def.id]?[k] ?? [])
+    }
+
+    static func minibossPool(_ def: StationDef, _ k: Int) -> [Role] {
+        def.floors[k].minibosses + (altMinibosses[def.id]?[k] ?? []).filter { !def.floors[k].minibosses.contains($0) }
+    }
+}

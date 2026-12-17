@@ -1201,7 +1201,13 @@ struct Gem { var pos: V2; var value: Int; var seed: Float; var magnet = false; v
 struct Pickup { var pos: V2; var seed: Float }
 struct Particle { var pos: V2; var vel: V2; var life: Float; var maxLife: Float; var size: Float; var color: V4; var glow = false }
 struct Stain { var pos: V2; var kind: Int; var life: Float; var seed: Float }   // kind: 0 blood, 1 oil, 2 scorch
-struct Shot { var pos: V2; var vel: V2; var damage: Float; var life: Float; var seed: Float; var color = 0 }
+struct Shot {
+    var pos: V2; var vel: V2; var damage: Float; var life: Float; var seed: Float; var color = 0
+    /// Boss bullets: speed change per second, turn rate (radians per second), a pause before moving,
+    /// and an orb that bursts into `split` bullets when `pop` runs out.
+    var accel: Float = 0, turn: Float = 0, delay: Float = 0
+    var split = 0, pop: Float = 0
+}
 struct Flash { var pos: V2; var color: V3; var radius: Float; var life: Float; var maxLife: Float }
 struct Explosion { var pos: V2; var radius: Float; var life: Float; var maxLife: Float; var seed: Float }
 /// A thrown flask / canister / grenade arcing to its landing spot.

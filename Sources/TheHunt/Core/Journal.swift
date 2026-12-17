@@ -115,7 +115,9 @@ enum Journal {
     static func home(_ r: Role) -> (Int, Int)? {
         for s in Maps.all.indices {
             for (f, fl) in Maps.all[s].floors.enumerated() {
-                if fl.boss == r || fl.minibosses.contains(r) || fl.roster.contains(where: { $0.0 == .role(r) }) { return (s, f) }
+                let def = Maps.all[s]
+                if Maps.bossPool(def, f).contains(where: { $0.0 == r }) || Maps.minibossPool(def, f).contains(r)
+                    || fl.roster.contains(where: { $0.0 == .role(r) }) { return (s, f) }
             }
         }
         return nil

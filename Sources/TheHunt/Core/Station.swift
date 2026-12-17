@@ -281,6 +281,10 @@ final class Station {
     var placements: [Placement] = []
     /// Room pairs joined by a hall (the maze graph).
     var links: [(Int, Int)] = []
+    /// The deck's room grid (columns x rows of slots).
+    var gridCols = 6, gridRows = 4
+    /// The head running this deck (picked from its pool when the deck was built).
+    var boss: Role = .hop
 
     // Navigation
     private(set) var flow: [Int32]
@@ -293,11 +297,14 @@ final class Station {
     private var stampID: Int32 = 0
 
     init(_ def: StationDef, floor: Int = 0, seed: UInt64? = nil) {
-        let b = StationBuilder(w: def.w, h: def.h, seed: seed ?? (def.seed &+ UInt64(floor * 97)))
+        let size = Generator.layout(def, floor: floor)
+        let b = StationBuilder(w: size.w, h: size.h, seed: seed ?? (def.seed &+ UInt64(floor * 97)))
         Generator.build(b, station: def, floor: floor)
         b.finish()
         theme = def.theme
-        w = def.w; h = def.h
+        w = size.w; h = size.h
+        gridCols = b.gridCols; gridRows = b.gridRows
+        boss = b.boss
         name = def.name
         let n = w * h
         tiles = b.tiles
@@ -640,9 +647,10 @@ struct StationDef {
     var motto = ""
 
     /// Every floor's objectives in order (for menus).
-    func objectives(floor k: Int) -> [ObjectiveDef] {
+    func objectives(floor k: Int, boss: Role? = nil) -> [ObjectiveDef] {
         let f = floors[k]
-        return [.destroy(f.req.structure, count: f.req.count, text: f.reqText), .head(f.boss, text: "Defeat \(f.boss.bossName)")]
+        let b = boss ?? f.boss
+        return [.destroy(f.req.structure, count: f.req.count, text: f.reqText), .head(b, text: "Defeat \(b.bossName)")]
     }
 }
 
@@ -666,6 +674,11 @@ final class StationBuilder {
     var doorTiles: [Int] = []
     var placements: [Placement] = []
     var links: [(Int, Int)] = []
+    /// The deck's room grid (see Generator.layout).
+    var gridCols = 6, gridRows = 4
+    /// The head picked from the deck's pool.
+    var boss: Role = .hop
+    private var pillars: [(Int, Int)] = []
     private var hallMask: [Bool]
     private var roomWindows: [Bool] = []
     private var hallLights: [(Int, Int)] = []
@@ -748,6 +761,8 @@ final class StationBuilder {
     }
 
     func door(_ x: Int, _ y: Int) { explicitDoors.append((x, y)) }
+    /// A 2x2 block of wall standing inside a room: cover in boss arenas.
+    func pillar(_ x: Int, _ y: Int) { pillars.append((x, y)) }
     func place(_ f: Fixture, _ x: Int, _ y: Int) { fixed.append((f, x, y)) }
     func decorAt(_ x: Int, _ y: Int, _ d: Decor) { if ok(x, y) { decor[i(x, y)] = UInt8(d.rawValue) } }
     func structure(_ k: EnemyKind, _ x: Float, _ y: Float) { mapPlacements.append((.structure(k), x, y)); reserve(x, y, k.radius) }
@@ -778,6 +793,14 @@ final class StationBuilder {
                     region[k] = Int32(r.id)
                 }
             } }
+        }
+        for (px, py) in pillars {
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] where ok(px + dx, py + dy) {
+                let k = i(px + dx, py + dy)
+                tiles[k] = .wall
+                hallMask[k] = false
+                region[k] = -1
+            }
         }
         // Walls around every floor.
         for y in 0..<h {

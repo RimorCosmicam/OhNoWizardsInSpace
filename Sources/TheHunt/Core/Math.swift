@@ -17,6 +17,8 @@ extension SIMD2 where Scalar == Float {
     }
     var angle: Float { atan2(y, x) }
     static func polar(_ a: Float, _ r: Float = 1) -> V2 { V2(cos(a) * r, sin(a) * r) }
+    /// This vector turned by `a` radians (counter-clockwise).
+    func rotated(_ a: Float) -> V2 { let c = cos(a), s = sin(a); return V2(x * c - y * s, x * s + y * c) }
     var perp: V2 { V2(-y, x) }
 }
 

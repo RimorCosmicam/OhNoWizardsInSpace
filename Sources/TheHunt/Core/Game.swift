@@ -73,6 +73,12 @@ final class Game {
     var bossCharges = 0
     var bossChargeHit = false
     var bossCallout = ""
+    /// Move names already called this fight (each goes up once), the last move used, a wall's gap offset,
+    /// and whether a new phase should open with its newest move.
+    var bossCalled: Set<String> = []
+    var bossLastMove = -1
+    var bossGap: Float = 0
+    var bossFresh = false
     var bossCalloutT: Float = 99
     var shocks: [Shock] = []
     var strikes: [StrikeMark] = []
@@ -777,7 +783,7 @@ final class Game {
         courage = false
         deckDamage = 0; deckArea = 0; deckCooldown = 1; deckArmor = 1; deckXP = 0; deckRegen = 0; bellHeal = 0; deckSlow = 0
         artifactPos = nil; artifactTaken = false
-        objectives = def.objectives(floor: k).map { ObjectiveState(def: $0) }
+        objectives = def.objectives(floor: k, boss: station.boss).map { ObjectiveState(def: $0) }
         teleporter = station.rooms[0].center
         for p in station.placements {
             switch p.what {
@@ -2163,9 +2169,21 @@ final class Game {
     }
 
     func updateShots(_ dt: Float) {
+        var popped: [Shot] = []
         for si in shots.indices {
             shots[si].life -= dt
-            shots[si].pos += shots[si].vel * dt
+            if shots[si].delay > 0 { shots[si].delay -= dt } else {
+                if shots[si].turn != 0 { shots[si].vel = shots[si].vel.rotated(shots[si].turn * dt) }
+                if shots[si].accel != 0 {
+                    let sp = shots[si].vel.length
+                    if sp > 0.01 { shots[si].vel *= max(30, sp + shots[si].accel * dt) / sp }
+                }
+                shots[si].pos += shots[si].vel * dt
+            }
+            if shots[si].split > 0 {
+                shots[si].pop -= dt
+                if shots[si].pop <= 0 { popped.append(shots[si]); shots[si].life = 0; continue }
+            }
             let s = shots[si]
             let ti = station.index(at: s.pos)
             if ti < 0 || station.blocksShot(ti) {
@@ -2181,6 +2199,16 @@ final class Game {
             }
         }
         shots.removeAll { $0.life <= 0 }
+        // orbs burst into rings
+        for o in popped {
+            let a0 = rng.range(0, 2 * .pi)
+            for j in 0..<o.split {
+                let a = a0 + Float(j) / Float(o.split) * 2 * .pi
+                shots.append(Shot(pos: o.pos, vel: V2.polar(a, 150), damage: max(5, o.damage * 0.5), life: 3.5, seed: rng.float(), color: o.color))
+            }
+            burst(at: o.pos, color: V4(1, 0.8, 0.5, 1), count: 8, speed: 120, glow: true)
+            play(.nova, minInterval: 0.08)
+        }
     }
 
     // MARK: Pickups / XP
@@ -2521,7 +2549,7 @@ extension Game {
     var encounterLabel: String? {
         guard activeRoom >= 0, bossDeathT <= 0 else { return nil }
         let left = enemies.filter { roomIsActiveTarget($0) && $0.id != bossID }.count + spawnMarks.count
-        if bossID >= 0 { return bossPhases > 1 ? "PHASE \(bossPhase + 1)/\(bossPhases)   ADDS \(left)" : "ADDS \(left)" }
+        if bossID >= 0 { return left > 0 ? "ADDS \(left)" : nil }
         if survivalTotal > 0 { return String(format: "HOLD OUT  %d   HOSTILES %d", Int(survivalLeft.rounded(.up)), left) }
         return waveCount > 1 ? "WAVE \(wave)/\(waveCount)   HOSTILES \(left)" : "HOSTILES \(left)"
     }
@@ -2751,9 +2779,9 @@ extension Game {
             case .boss:
                 var c = r.center
                 station.resolve(&c, radius: 14)
-                spawnUnit(.role(floorDef.boss), at: c, room: r.id, tier: r.tier, awake: false)
+                // the head waits alone in their arena
+                spawnUnit(.role(station.boss), at: c, room: r.id, tier: r.tier, awake: false)
                 enemies[enemies.count - 1].facing = V2(0, -1)
-                populate(r, roster: roster(r, count: waveSize(r)))
             case .requirement:
                 populate(r, roster: roster(r, count: waveSize(r)))
             case .miniboss:
@@ -2862,9 +2890,6 @@ extension Game {
                 bossPhase += 1
                 bossMoveCD = 0.6
                 shake = 10
-                banner = bossPhase == bossPhases - 1 ? "FINAL PHASE" : "PHASE \(bossPhase + 1)"
-                bannerAge = 0
-                shake = max(shake, 5)
                 play(.breach, minInterval: 0)
                 addRing(at: enemies[bi].pos, maxRadius: 120, damage: 0, color: V4(1, 0.4, 0.3, 1))
             }
@@ -2970,15 +2995,23 @@ extension Game {
         guard bossPhase < bossPhases - 1, activeRoom >= 0 else { return }
         let threshold = 1 - Float(bossPhase + 1) / Float(bossPhases)
         guard enemies[i].hp <= enemies[i].maxHP * threshold else { return }
+        if station.rooms[activeRoom].event == .boss {
+            // a head in their arena: no shield, no adds, no banner. They roar, and the next phase starts.
+            bossPhase += 1
+            enemies[i].wind = 0; enemies[i].burstLeft = 0; enemies[i].dashT = 0
+            bossMove = nil
+            bossMoveCD = 1.1
+            bossFresh = true
+            bossRoar(i)
+            play(.breach, minInterval: 0)
+            return
+        }
         enemies[i].hp = enemies[i].maxHP * threshold
         enemies[i].shielded = true
         enemies[i].wind = 0; enemies[i].burstLeft = 0; enemies[i].dashT = 0
         bossMove = nil
         bossRoar(i)
         let r = station.rooms[activeRoom]
-        banner = "SHIELDED: CLEAR THE ADDS"
-        bannerAge = 0
-        announce(phaseLine(enemies[i].role))
         spawnWave(r, count: waveSize(r) + bossPhase + 1, elite: false)
     }
 
@@ -2986,6 +3019,12 @@ extension Game {
         switch role {
         case .clown: "The Clown: \"HONK HONK!\" (it is coming at you with a bike horn)"
         case .mime: "The Mime says nothing. The Mime mimes a very large gun."
+        case .bartenderLegend: "The Legendary Bartender: \"We're closed. You're leaving. Horizontally.\""
+        case .carpWrangler: "The Carp Wrangler: \"Easy, girls. EASY. ...Okay, get him.\""
+        case .tiderLord: "Lord of the Greytide: \"Brothers! Sisters! Grab the toolboxes!\""
+        case .hydroDruid: "The Hydroponics Druid: \"The plants have voted. You lose.\""
+        case .quack: "The Quack: \"Say 'ahh'. Wider. WIDER.\""
+        case .stageMagician: "The Great Prestidigitator: \"For my next trick, a wizard vanishes!\""
         case .cargoKing: "The King of Cargonia: \"You stand on sovereign Cargonian soil, wizard. Kneel.\""
         case .atmosPriest: "The High Priest of Atmosia: \"The pipes have spoken. You will be... depressurised.\""
         case .rogueChemist: "The Rogue Chemist: \"I am not cooking anything. Do not look at the fumes.\""
@@ -3069,7 +3108,8 @@ extension Game {
             if enemies[i].kind.isBoss && !enemies[i].kind.isStructure {
                 bossID = enemies[i].id
                 bossPhases = r.event == .boss ? 3 : 2
-                announce(headLine(enemies[i].role)); shake = 6
+                if r.event != .boss { announce(headLine(enemies[i].role)) }
+                shake = 6
             }
         }
         if bossID >= 0 { beginBossIntro(r) }
@@ -3087,7 +3127,7 @@ extension Game {
         switch r.event {
         case .survival: banner = "HOLD OUT FOR \(Int(survivalTotal)) SECONDS"
         case .miniboss: banner = (r.miniboss ?? .clown).title.uppercased()
-        case .boss: banner = floorDef.boss == .captain ? "THE CAPTAIN" : floorDef.boss.title.uppercased()
+        case .boss: banner = nil
         case .requirement: banner = r.name.uppercased() + ": DEFENDED"
         case .challenge: banner = "CHALLENGE: 3 ELITE WAVES"
         default: banner = floorDef.greytide && r.event == .combat ? "\(r.name.uppercased()): GREYTIDE!" : r.name.uppercased()
@@ -3444,6 +3484,8 @@ extension Game {
                 instant = true
                 let mine = enemies.reduce(0) { $0 + ($1.room == e.room && !$1.dead ? 1 : 0) } + spawnMarks.count
                 ready = e.sees && mine < 12 && e.room >= 0
+                // a head in their arena fights alone until the last phase, and then only calls a couple
+                if e.id == bossID && bossFightRoom { ready = ready && bossPhase >= 2 && mine < 4 }
             case .blink:
                 instant = true
                 ready = e.room >= 0 && dist < 150

@@ -914,7 +914,7 @@ final class UIBuilder {
             // deck by deck: reached it, beat its boss
             for (k, f) in s.floors.enumerated() {
                 let reached = g.progress.journal[JournalRef.deck(selIdx, k).key] != nil
-                let beat = (g.progress.journal[JournalRef.role(f.boss).key] ?? 0) > 0
+                let beat = Maps.bossPool(s, k).contains { (g.progress.journal[JournalRef.role($0.0).key] ?? 0) > 0 }
                 if beat { sprite(art.icons["check"]!, rx + 4, ry2 - 3, scale: 0.75) }
                 else if !reached { sprite(art.icons["lock"]!, rx + 4, ry2 - 3, scale: 0.75, tint: V4(0.6, 0.6, 0.65, 1)) }
                 label("Deck \(k + 1): " + (beat ? "boss beaten" : (reached ? "reached" : "not yet")), rx + 20, ry2, beat ? green : (reached ? text : dimText))
@@ -931,7 +931,7 @@ final class UIBuilder {
                 label("DECK \(k + 1)", fx, yy + 4, dimText)
                 var ly = yy + 4 + lineH
                 for l in wrap(f.name, colW).prefix(2) { label(l, fx, ly, f.dept.color); ly += lineH }
-                for l in wrap("Boss: \(f.boss.title)", colW).prefix(2) { label(l, fx, ly, text); ly += lineH }
+                for l in wrap("Boss: " + Maps.bossPool(s, k).map(\.0.title).joined(separator: " or "), colW).prefix(3) { label(l, fx, ly, text); ly += lineH }
                 maxY = max(maxY, ly)
             }
             yy = maxY + 6
@@ -1011,12 +1011,12 @@ final class UIBuilder {
             yy += lineH + 4
             for (k, f) in s.floors.enumerated() where yy + 2 * lineH <= py + ph - 4 {
                 let reached = g.progress.journal[JournalRef.deck(i, k).key] != nil
-                let beat = (g.progress.journal[JournalRef.role(f.boss).key] ?? 0) > 0
+                let beat = Maps.bossPool(s, k).contains { (g.progress.journal[JournalRef.role($0.0).key] ?? 0) > 0 }
                 rect(px + 8, yy - 2, pw - 16, 1, f.dept.color * V4(1, 1, 1, 0.5))
                 if beat { sprite(art.icons["check"]!, px + 6, yy - 1, scale: 0.75) }
                 else if !reached { sprite(art.icons["lock"]!, px + 6, yy - 1, scale: 0.75, tint: V4(0.6, 0.6, 0.65, 1)) }
                 label(fit("DECK \(k + 1)  \(f.name)", pw - 34), px + 22, yy + 1, f.dept.color)
-                label(fit("Boss: \(f.boss.title)", pw - 34), px + 22, yy + 1 + lineH, text)
+                label(fit("Boss: " + Maps.bossPool(s, k).map(\.0.title).joined(separator: " or "), pw - 34), px + 22, yy + 1 + lineH, text)
                 yy += 2 * lineH + 5
             }
         } else {
@@ -1029,6 +1029,7 @@ final class UIBuilder {
     }
 
     private var minimapCache: [Int: [(Int, Int, Int)]] = [:]
+    private var minimapDims: [Int: (Int, Int)] = [:]
     private let mapColors: [V4] = [.zero, V4(0.45, 0.5, 0.58, 1), V4(0.32, 0.35, 0.4, 1), V4(0.9, 0.75, 0.3, 1),
                                    V4(0.16, 0.17, 0.2, 1), V4(0.4, 0.65, 0.85, 1), V4(0.18, 0.25, 0.5, 1)]
 
@@ -1050,11 +1051,13 @@ final class UIBuilder {
             var cells: [(Int, Int, Int)] = []
             for ty in 0..<st.h { for tx in 0..<st.w { let k = UIBuilder.cellKind(st, tx, ty); if k != 0 { cells.append((tx, st.h - 1 - ty, k)) } } }
             minimapCache[id] = cells
+            minimapDims[id] = (st.w, st.h)
         }
-        let sc = min(w / Float(def.w), h / Float(def.h))
+        let (dw, dh) = minimapDims[id] ?? (def.w, def.h)
+        let sc = min(w / Float(dw), h / Float(dh))
         let step = sc >= 1 ? 1 : Int((1 / sc).rounded(.up))
         let px: Float = sc >= 1 ? sc.rounded(.down) : 1
-        let mw = Float(def.w / step) * px, mh = Float(def.h / step) * px
+        let mw = Float(dw / step) * px, mh = Float(dh / step) * px
         let ox = (x + (w - mw) / 2).rounded(), oy = (y + (h - mh) / 2).rounded()
         for (tx, ty, k) in minimapCache[id]! where tx % step == 0 && ty % step == 0 {
             rect(ox + Float(tx / step) * px, oy + Float(ty / step) * px, px, px, mapColors[k] * V4(1, 1, 1, alpha))
@@ -1065,14 +1068,15 @@ final class UIBuilder {
     /// For each grid slot (row-major, map rows top-down), the room that covers its middle, or -1.
     private func slotRooms(_ st: Station) -> [Int] {
         if let c = slotCache, c.0 == st.serial { return c.1 }
-        var out = [Int](repeating: -1, count: Generator.cols * Generator.rows)
-        for r in 0..<Generator.rows { for c in 0..<Generator.cols {
+        let gc = st.gridCols, gr = st.gridRows
+        var out = [Int](repeating: -1, count: gc * gr)
+        for r in 0..<gr { for c in 0..<gc {
             let tx = Generator.margin + c * Generator.slot + Generator.slot / 2
             let tyMap = Generator.margin + r * Generator.slot + Generator.slot / 2
-            if let rm = st.room(at: st.center(tx, st.h - 1 - tyMap)), rm.gx >= 0 { out[r * Generator.cols + c] = rm.id }
+            if let rm = st.room(at: st.center(tx, st.h - 1 - tyMap)), rm.gx >= 0 { out[r * gc + c] = rm.id }
         } }
-        for rm in st.rooms where rm.gx >= 0 && rm.gy >= 0 && rm.gx < Generator.cols && rm.gy < Generator.rows {
-            out[rm.gy * Generator.cols + rm.gx] = rm.id
+        for rm in st.rooms where rm.gx >= 0 && rm.gy >= 0 && rm.gx < gc && rm.gy < gr {
+            out[rm.gy * gc + rm.gx] = rm.id
         }
         slotCache = (st.serial, out)
         return out
@@ -1082,7 +1086,7 @@ final class UIBuilder {
         let (tx, ty) = st.tileCoord(p)
         let fx = (Float(tx) + 0.5 - Float(Generator.margin)) / Float(Generator.slot)
         let fy = (Float(st.h - 1 - ty) + 0.5 - Float(Generator.margin)) / Float(Generator.slot)
-        guard fx >= -0.2, fy >= -0.2, fx <= Float(Generator.cols) + 0.2, fy <= Float(Generator.rows) + 0.2 else { return nil }
+        guard fx >= -0.2, fy >= -0.2, fx <= Float(st.gridCols) + 0.2, fy <= Float(st.gridRows) + 0.2 else { return nil }
         // slots are cw x chh with gaps between: map the fraction across a slot onto its cell
         let cx = fx.rounded(.down), cy = fy.rounded(.down)
         return V2(bx + cx * (cw + gap) + (fx - cx) * (cw + gap) - gap / 2, by + cy * (chh + gap) + (fy - cy) * (chh + gap) - gap / 2)
@@ -1092,7 +1096,7 @@ final class UIBuilder {
     private func hudMinimap(_ g: Game, _ x: Float, _ y: Float) {
         let st = g.station
         let cw: Float = 15, chh: Float = 11, gap: Float = 4
-        let cols = Generator.cols, rows = Generator.rows
+        let cols = st.gridCols, rows = st.gridRows
         let W = Float(cols) * (cw + gap) + gap, H = Float(rows) * (chh + gap) + gap
         frame(x, y, W + 4, H + 4, fill: V4(0.02, 0.02, 0.04, 0.85))
         let bx = x + 2 + gap, by = y + 2 + gap
@@ -1214,10 +1218,10 @@ final class UIBuilder {
                 }
             }
             // the move it's about to do, shouted under its bar
-            if g.bossCalloutT < 1.8 && !g.bossCallout.isEmpty {
-                let a = min(1, (1.8 - g.bossCalloutT) / 0.4)
-                let pop = g.bossCalloutT < 0.12 ? 2 : 0
-                centered(g.bossCallout + "!", cx, 74 - Float(pop), V4(1, 0.8, 0.35, a), big: true)
+            if g.bossCalloutT < 1.6 && !g.bossCallout.isEmpty {
+                // the move's name, once per fight: small and quiet, under the bar
+                let a = min(1, min(g.bossCalloutT / 0.15, (1.6 - g.bossCalloutT) / 0.4))
+                centered(g.bossCallout.capitalized, cx, 52, V4(0.86, 0.82, 0.72, a * 0.85))
             }
         }
 

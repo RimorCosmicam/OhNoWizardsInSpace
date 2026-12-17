@@ -169,6 +169,40 @@ enum PeopleArt {
         case .magistrate: L = Look().with { $0.top = C8(0xF4F4F4); $0.pants = C8(0x101014); $0.robe = C8(0x101014); $0.trim = C8(0xE3BC4A); $0.held = .book; $0.hair = C8(0xE8E8EC); $0.hairStyle = 1; $0.noRobeHat = true; $0.glasses = C8(0xE3BC4A); $0.badge = C8(0xF2CF55) }
         case .champion: L = Look().with { $0.top = C8(0xB02020); $0.pants = C8(0x2A1A10); $0.armor = C8(0xE3BC4A); $0.hat = .helmet; $0.hatColor = C8(0xE3BC4A); $0.held = .sabre; $0.badge = C8(0xF2CF55); $0.gloves = C8(0x6A4426); $0.hairStyle = 2 }
         case .fleetAdmiral: L = Look().with { $0.top = C8(0x1E3A28); $0.pants = C8(0x10201A); $0.coat = C8(0x163020); $0.trim = C8(0xF2CF55); $0.hat = .cap; $0.hatColor = C8(0x163020); $0.badge = C8(0xF2CF55); $0.held = .sabre; $0.beard = C8(0xE8E8EC); $0.hair = C8(0xE8E8EC); $0.gloves = C8(0xF4F4F4) }
+        // Stand-in heads
+        case .shiftBoss: L = Look().with { $0.top = C8(0x5A4A3A); $0.pants = C8(0x2E2A26); $0.armor = C8(0xD8A030); $0.hat = .hardhat; $0.hatColor = C8(0xE8C040)
+            $0.held = .pickaxe; $0.beard = C8(0x3A2A1E); $0.gloves = C8(0x2A2420); $0.glasses = C8(0x6AC8F0); $0.badge = C8(0xF2CF55) }
+        case .chiefSurgeon: L = Look().with { $0.top = C8(0x3A8A8A); $0.pants = C8(0x2A6A6A); $0.coat = C8(0x4AA0A0); $0.trim = C8(0xE8F4F4); $0.hat = .surgical; $0.hatColor = C8(0x3A8A8A)
+            $0.mask = C8(0x9ADADA); $0.gloves = C8(0x8AD0F0); $0.held = .cleaver; $0.badge = C8(0xF2CF55) }
+        case .blueshieldCommander: L = Look().with { $0.top = C8(0x1A3A7A); $0.pants = C8(0x10204A); $0.armor = C8(0x2A5AB0); $0.hat = .beret; $0.hatColor = C8(0x2A5AB0)
+            $0.held = .baton; $0.glasses = C8(0x101012); $0.badge = C8(0xF2CF55); $0.gloves = C8(0x1A1A1E); $0.hairStyle = 2 }
+        case .headChef: L = Look().with { $0.top = C8(0xF4F4F4); $0.pants = C8(0x2A2A30); $0.coat = C8(0xF8F8F8); $0.trim = C8(0xC83A3A); $0.hat = .chef; $0.hatColor = C8(0xFAFAFA)
+            $0.held = .cleaver; $0.beard = C8(0x2A1A10); $0.tie = C8(0xC83A3A); $0.belt = nil }
+        case .chiefGeneticist: L = Look().with { $0.top = C8(0x2A6A5A); $0.pants = C8(0x1A3A34); $0.coat = C8(0xE8F0EC); $0.trim = C8(0x6AF0C0); $0.glasses = C8(0x6AF0C0)
+            $0.held = .syringeGun; $0.hairStyle = 1; $0.hair = C8(0x8AE0C0); $0.gloves = C8(0x3A8A6A); $0.badge = C8(0xF2CF55) }
+        case .relayChief: L = Look().with { $0.top = C8(0x3A5A7A); $0.pants = C8(0x22344A); $0.coat = C8(0xC8DCEC); $0.trim = C8(0x4AB0E8); $0.hat = .hood; $0.hatColor = C8(0xE4EEF6)
+            $0.held = .remote; $0.mask = C8(0x4AB0E8); $0.gloves = C8(0x22344A); $0.badge = C8(0xF2CF55) }
+        case .lionTamer: L = Look().with { $0.top = C8(0xF4F4F4); $0.pants = C8(0xE8D8A8); $0.coat = C8(0x2A6A3A); $0.trim = C8(0xE3BC4A); $0.hat = .cap; $0.hatColor = C8(0x2A6A3A)
+            $0.held = .baton; $0.beard = C8(0x6A3A1E); $0.hair = C8(0x6A3A1E); $0.badge = C8(0xF2CF55); $0.shoes = C8(0x3A2014) }
+        case .armsDealer: L = Look().with { $0.top = C8(0x3A3A2A); $0.pants = C8(0x22221A); $0.coat = C8(0x5A4A2A); $0.trim = C8(0xC02020); $0.hat = .fedora; $0.hatColor = C8(0x2A2418)
+            $0.held = .shotgun; $0.glasses = C8(0x101012); $0.smirk = true; $0.beard = C8(0x1A1A1A); $0.badge = C8(0xE04040) }
+        case .furnaceMaster: L = Look().with { $0.top = C8(0x4A2A1A); $0.pants = C8(0x2A1A12); $0.armor = C8(0x8A3A1A); $0.hat = .dome; $0.hatColor = C8(0xE06A20)
+            $0.held = .wrench; $0.mask = C8(0xF0A030); $0.gloves = C8(0x1A1210); $0.badge = C8(0xF2CF55) }
+        case .auditorGeneral: L = Look().with { $0.top = C8(0xF4F4F4); $0.pants = C8(0x1A1A22); $0.coat = C8(0x22222E); $0.trim = C8(0x2E6E3A); $0.tie = C8(0x2E6E3A)
+            $0.held = .clipboard; $0.glasses = C8(0xE3BC4A); $0.hair = C8(0x8E8E92); $0.badge = C8(0xF2CF55); $0.belt = nil }
+        // More legends
+        case .bartenderLegend: L = Look().with { $0.top = C8(0xF4F4F4); $0.pants = C8(0x1A1A1E); $0.coat = C8(0x5A1A2A); $0.trim = C8(0xE3BC4A); $0.tie = C8(0x101010)
+            $0.held = .flaskPurple; $0.beard = C8(0x8E8E92); $0.hair = C8(0x8E8E92); $0.glasses = C8(0x2A2A30); $0.belt = nil }
+        case .carpWrangler: L = Look().with { $0.top = C8(0x3A6A9A); $0.pants = C8(0x2A3A4A); $0.coat = C8(0xE0A030); $0.hat = .fedora; $0.hatColor = C8(0x6A4A2A)
+            $0.held = .pka; $0.gloves = C8(0xE0A030); $0.beard = C8(0x6A4A2A) }
+        case .tiderLord: L = Look().with { $0.top = C8(0x6A6A6E); $0.pants = C8(0x4A4A4E); $0.shoes = C8(0x2A2A2E); $0.hat = .crown; $0.hatColor = C8(0xE8C040)
+            $0.held = .toolbox; $0.gloves = C8(0xE8C040); $0.mask = C8(0x3A3A40); $0.badge = C8(0xE8C040) }
+        case .hydroDruid: L = Look().with { $0.top = C8(0x3A6A2A); $0.pants = C8(0x2A4A1E); $0.robe = C8(0x4A7A2E); $0.trim = C8(0xA8E060); $0.noRobeHat = true
+            $0.hairStyle = 1; $0.hair = C8(0x6AA040); $0.beard = C8(0x6AA040); $0.held = .book; $0.mushroomCap = C8(0xC83A3A) }
+        case .quack: L = Look().with { $0.top = C8(0xC8D8C8); $0.pants = C8(0x6A7A6A); $0.coat = C8(0xE8E4D0); $0.trim = C8(0x9AE060); $0.glasses = C8(0x2A2A30)
+            $0.held = .medkit; $0.mask = C8(0xE8C040); $0.hat = .surgical; $0.hatColor = C8(0x9AE060) }
+        case .stageMagician: L = Look().with { $0.top = C8(0xF4F4F4); $0.pants = C8(0x101014); $0.coat = C8(0x1A1A22); $0.trim = C8(0xC02060); $0.hat = .fedora; $0.hatColor = C8(0x101014)
+            $0.held = .book; $0.gloves = C8(0xF8F8F8); $0.tie = C8(0xC02060); $0.smirk = true; $0.beard = C8(0x1A1A1A) }
         // Death Squad: a black hardsuit, a red visor across the helmet, a rifle and a red flash on the chest
         case .deathSquad: L = Look().with { $0.top = C8(0x1C1C22); $0.pants = C8(0x141418); $0.shoes = C8(0x0E0E10); $0.armor = C8(0x2E3038); $0.belt = C8(0x5A1A1A)
             $0.hat = .helmet; $0.hatColor = C8(0x24262C); $0.visor = C8(0xA81E1E); $0.mask = C8(0x18181C); $0.gloves = C8(0x101014); $0.held = .rifle; $0.badge = C8(0xD02020) }

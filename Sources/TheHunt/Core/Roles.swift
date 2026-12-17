@@ -140,8 +140,15 @@ enum Role: Int, CaseIterable {
     case foreman, crystalWarden, magistrate, champion, fleetAdmiral
     // Death Squad mode: Central Command's welcome party, one or more in every room
     case deathSquad
+    // Stand-in heads (each deck draws its head from a pool; see Maps.bossPool)
+    case shiftBoss, chiefSurgeon, blueshieldCommander, headChef, chiefGeneticist, relayChief, lionTamer, armsDealer, furnaceMaster, auditorGeneral
+    // More legends for the side rooms
+    case bartenderLegend, carpWrangler, tiderLord, hydroDruid, quack, stageMagician
 
-    var isMiniBoss: Bool { (Role.clown.rawValue...Role.validHunter.rawValue).contains(rawValue) }
+    var isMiniBoss: Bool {
+        (Role.clown.rawValue...Role.validHunter.rawValue).contains(rawValue)
+            || [.bartenderLegend, .carpWrangler, .tiderLord, .hydroDruid, .quack, .stageMagician].contains(self)
+    }
 
     /// Where a mini-boss holds court.
     var lair: (String, RoomKind) {
@@ -154,6 +161,12 @@ enum Role: Int, CaseIterable {
         case .madRoboticist: ("Abandoned Robotics Bay", .robotics)
         case .slimeRancher: ("The Slime Ranch", .pens)
         case .validHunter: ("The Firing Range", .security)
+        case .bartenderLegend: ("The Last Call", .bar)
+        case .carpWrangler: ("The Carp Pens", .pens)
+        case .tiderLord: ("The Maintenance Throne", .storage)
+        case .hydroDruid: ("The Overgrown Garden", .hydroponics)
+        case .quack: ("The Unlicensed Clinic", .medbay)
+        case .stageMagician: ("The Magic Show", .atrium)
         default: ("Side Office", .storage)
         }
     }
@@ -166,7 +179,8 @@ enum Role: Int, CaseIterable {
         case .hop, .quartermaster, .cmo, .chiefEngineer, .researchDirector, .hos, .captain, .ntRep, .xenoChief,
              .concierge, .pitBoss, .tycoon, .headVirologist, .opCommander, .overseer,
              .harbormaster, .cryoMatron, .listener, .ringmaster, .deanOfHonk, .honkmother, .drillSergeant, .uplinkBroker, .warlord,
-             .foreman, .crystalWarden, .magistrate, .champion, .fleetAdmiral: true
+             .foreman, .crystalWarden, .magistrate, .champion, .fleetAdmiral,
+             .shiftBoss, .chiefSurgeon, .blueshieldCommander, .headChef, .chiefGeneticist, .relayChief, .lionTamer, .armsDealer, .furnaceMaster, .auditorGeneral: true
         default: isMiniBoss
         }
     }
@@ -251,6 +265,22 @@ enum Role: Int, CaseIterable {
         case .champion: "Thunderdome Champion"
         case .fleetAdmiral: "The Fleet Admiral"
         case .deathSquad: "Extermination Unit"
+        case .shiftBoss: "The Shift Boss"
+        case .chiefSurgeon: "Chief Surgeon"
+        case .blueshieldCommander: "Blueshield Commander"
+        case .headChef: "The Head Chef"
+        case .chiefGeneticist: "Chief Geneticist"
+        case .relayChief: "Relay Chief"
+        case .lionTamer: "The Lion Tamer"
+        case .armsDealer: "The Arms Dealer"
+        case .furnaceMaster: "Furnace Master"
+        case .auditorGeneral: "The Auditor General"
+        case .bartenderLegend: "The Legendary Bartender"
+        case .carpWrangler: "The Carp Wrangler"
+        case .tiderLord: "Lord of the Greytide"
+        case .hydroDruid: "The Hydroponics Druid"
+        case .quack: "The Quack"
+        case .stageMagician: "The Great Prestidigitator"
         }
     }
 
@@ -394,6 +424,40 @@ enum Role: Int, CaseIterable {
         case .fleetAdmiral: Profile(hp: 2800, speed: 66, damage: 20, keep: 170,
                                     attacks: [.spread(n: 7, arc: 0.8, dmg: 10, speed: 290, color: 1, cd: 1.8), .aimed(dmg: 30, speed: 660, windup: 0.55, cd: 3.2), .blink(cd: 5),
                                               .summon(count: 3, cd: 6.5), .radial(n: 16, dmg: 8, speed: 190, color: 2, cd: 3.8)], xp: 0, radius: 13)
+        // Stand-in heads: lighter on their own attacks, since their arena moves do the talking
+        case .shiftBoss: Profile(hp: 700, speed: 62, damage: 16, keep: 0,
+                                 attacks: [.dash(speed: 460, windup: 0.6, cd: 3.4), .summon(count: 2, cd: 7)], xp: 0, radius: 13)
+        case .chiefSurgeon: Profile(hp: 850, speed: 64, damage: 14, keep: 150,
+                                    attacks: [.spread(n: 3, arc: 0.4, dmg: 8, speed: 260, color: 4, cd: 2.4), .heal(radius: 150, frac: 0.2, cd: 6), .summon(count: 2, cd: 7)], xp: 0, radius: 13)
+        case .blueshieldCommander: Profile(hp: 1200, speed: 64, damage: 18, keep: 120,
+                                           attacks: [.dash(speed: 500, windup: 0.5, cd: 3.4), .burst(n: 4, gap: 0.1, dmg: 9, speed: 300, color: 1, cd: 2.6), .summon(count: 2, cd: 7)], xp: 0, radius: 13)
+        case .headChef: Profile(hp: 1000, speed: 66, damage: 16, keep: 140,
+                                attacks: [.shot(dmg: 10, speed: 260, color: 4, cd: 1.4), .lob(.grenade, cd: 3.4), .summon(count: 2, cd: 7)], xp: 0, radius: 13)
+        case .chiefGeneticist: Profile(hp: 1350, speed: 60, damage: 14, keep: 170,
+                                       attacks: [.lob(.acid, cd: 2.6), .radial(n: 10, dmg: 7, speed: 170, color: 3, cd: 3.6), .summon(count: 3, cd: 6.5)], xp: 0, radius: 13)
+        case .relayChief: Profile(hp: 1600, speed: 60, damage: 16, keep: 170,
+                                  attacks: [.lob(.frost, cd: 2.4), .aimed(dmg: 24, speed: 600, windup: 0.6, cd: 3.4), .summon(count: 2, cd: 7)], xp: 0, radius: 13)
+        case .lionTamer: Profile(hp: 1500, speed: 68, damage: 16, keep: 150,
+                                 attacks: [.spread(n: 5, arc: 0.7, dmg: 8, speed: 240, color: 2, cd: 2.4), .dash(speed: 500, windup: 0.5, cd: 3.6), .summon(count: 2, cd: 6.5)], xp: 0, radius: 13)
+        case .armsDealer: Profile(hp: 1800, speed: 62, damage: 16, keep: 190,
+                                  attacks: [.burst(n: 5, gap: 0.08, dmg: 9, speed: 320, color: 0, cd: 2.2), .lob(.grenade, cd: 3), .summon(count: 2, cd: 7)], xp: 0, radius: 13)
+        case .furnaceMaster: Profile(hp: 2000, speed: 58, damage: 18, keep: 150,
+                                     attacks: [.lob(.grenade, cd: 2.4), .radial(n: 12, dmg: 8, speed: 170, color: 5, cd: 3.4), .summon(count: 2, cd: 7)], xp: 0, radius: 13)
+        case .auditorGeneral: Profile(hp: 2200, speed: 60, damage: 16, keep: 190,
+                                      attacks: [.spread(n: 7, arc: 0.9, dmg: 8, speed: 250, color: 7, cd: 2.2), .blink(cd: 4.5), .summon(count: 3, cd: 6.5)], xp: 0, radius: 13)
+        // More legends
+        case .bartenderLegend: Profile(hp: 600, speed: 62, damage: 12, keep: 160,
+                                       attacks: [.spread(n: 4, arc: 0.5, dmg: 7, speed: 250, color: 2, cd: 2.2), .lob(.grenade, cd: 3.4)], xp: 0, radius: 12)
+        case .carpWrangler: Profile(hp: 650, speed: 70, damage: 14, keep: 0,
+                                    attacks: [.summon(count: 3, cd: 6), .dash(speed: 480, windup: 0.5, cd: 3.2)], xp: 0, radius: 12)
+        case .tiderLord: Profile(hp: 560, speed: 76, damage: 12, keep: 0,
+                                 attacks: [.summon(count: 4, cd: 5.5), .dash(speed: 450, windup: 0.5, cd: 3)], xp: 0, radius: 12)
+        case .hydroDruid: Profile(hp: 680, speed: 58, damage: 12, keep: 160,
+                                  attacks: [.heal(radius: 140, frac: 0.25, cd: 5), .lob(.acid, cd: 2.8), .summon(count: 2, cd: 6.5)], xp: 0, radius: 12)
+        case .quack: Profile(hp: 580, speed: 64, damage: 12, keep: 150,
+                             attacks: [.lob(.acid, cd: 2.4), .heal(radius: 100, frac: 0.2, cd: 5), .burst(n: 3, gap: 0.12, dmg: 8, speed: 260, color: 3, cd: 2.6)], xp: 0, radius: 12)
+        case .stageMagician: Profile(hp: 640, speed: 64, damage: 12, keep: 170,
+                                     attacks: [.blink(cd: 2.8), .spread(n: 5, arc: 0.7, dmg: 7, speed: 240, color: 6, cd: 2.4), .summon(count: 3, cd: 6)], xp: 0, radius: 12)
         }
     }
 
@@ -422,6 +486,20 @@ enum Role: Int, CaseIterable {
         case .magistrate: .role(.centcomOfficer)
         case .champion: .role(.gladiator)
         case .fleetAdmiral: .role(.ertAgent)
+        case .shiftBoss: .role(.miner)
+        case .chiefSurgeon, .quack: .role(.paramedic)
+        case .blueshieldCommander: .role(.blueshield)
+        case .headChef: .role(.chef)
+        case .chiefGeneticist: .role(.testSubject)
+        case .relayChief: .role(.cryoTech)
+        case .lionTamer, .carpWrangler: .carp
+        case .armsDealer: .role(.syndieAgent)
+        case .furnaceMaster: .role(.smelter)
+        case .auditorGeneral: .role(.lawyer)
+        case .bartenderLegend: .role(.bartender)
+        case .tiderLord: .role(.assistant)
+        case .hydroDruid: .role(.botanist)
+        case .stageMagician: .mouse
         default: .drone
         }
     }
