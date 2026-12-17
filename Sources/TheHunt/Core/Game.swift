@@ -1840,7 +1840,10 @@ final class Game {
         let c = spawnCounts
         let o = dmgSrc
         dmgSrc = id.rawValue
+        let had = magics.count
         fireMagic(id, L)
+        for k in had..<magics.count { magics[k].size = areaMul }
+        if id == .bees { for k in magics.indices where magics[k].kind == .bees { magics[k].size = areaMul } }
         siege(id, L)
         tagNew(c, id.rawValue)
         dmgSrc = o

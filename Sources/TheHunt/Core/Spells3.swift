@@ -99,7 +99,7 @@ extension Game {
             for k in 0..<n {
                 var p = ring ? playerPos + V2.polar(base + Float(k) / Float(n) * 2 * .pi, 46) : playerPos - facing * 14 + rng.direction() * rng.range(10, 40)
                 station.resolve(&p, radius: 6)
-                magics.append(Magic(kind: .peel, pos: p, radius: 10, damage: lv([10, 11, 14, 15, 17, 18, 20, 22, 24, 27], L), life: life, maxLife: life,
+                magics.append(Magic(kind: .peel, pos: p, radius: 10 * areaMul, damage: lv([10, 11, 14, 15, 17, 18, 20, 22, 24, 27], L), life: life, maxLife: life,
                                     seed: rng.float(), improved: improved))
             }
             play(.splat, minInterval: 0.2)
@@ -117,7 +117,7 @@ extension Game {
             for k in 0..<n {
                 var p = k < targets.count ? playerPos + (enemies[targets[k]].pos - playerPos) * 0.5 : playerPos + V2.polar(rng.range(0, 2 * .pi), 70)
                 station.resolve(&p, radius: 10)
-                var m = Magic(kind: .singulo, pos: p, radius: 12, damage: lv([10, 12, 13, 15, 16, 16, 18, 20, 22, 25], L), life: life, maxLife: life,
+                var m = Magic(kind: .singulo, pos: p, radius: 12 * areaMul, damage: lv([10, 12, 13, 15, 16, 16, 18, 20, 22, 25], L), life: life, maxLife: life,
                               seed: rng.float(), improved: improved)
                 m.vel = V2.polar(rng.range(0, 2 * .pi), 30)
                 magics.append(m)
@@ -425,7 +425,7 @@ extension Game {
                 m.tick = 0.25
                 for j in crewNear(m.pos, within: m.radius + 14) {
                     hit(j, m.damage * (1 + m.radius / 30), color: c)
-                    if enemies[j].dead { m.radius = min(46, m.radius + (L >= 4 ? 2.6 : 1.5)); m.n += 1 }
+                    if enemies[j].dead { m.radius = min(46 * m.size, m.radius + (L >= 4 ? 2.6 : 1.5)); m.n += 1 }
                 }
                 smashProps(at: m.pos, radius: m.radius, damage: m.damage)
                 if fused(.engine) {
@@ -466,7 +466,7 @@ extension Game {
                 m.tick = 0.4
                 let L = max(1, weaponLevel(.tesla))
                 let n = (L >= 3 ? 2 : 1) + passiveLevel(.insulated)
-                for j in crewNear(m.pos, within: 140, max: n) {
+                for j in crewNear(m.pos, within: 140 * m.size, max: n) {
                     arcs.append(ArcSegment(a: m.pos, b: enemies[j].pos + V2(0, 10), life: 0.18, seed: rng.float()))
                     let from = enemies[j].pos
                     hit(j, m.damage, color: c, stun: 0.1)
@@ -508,7 +508,7 @@ extension Game {
             }
             m.pos += m.vel * dt
             if !floorOK(m.pos) { m.life = 0; break }
-            if let j = crewNear(m.pos - V2(0, 10), within: 12, max: 1).first {
+            if let j = crewNear(m.pos - V2(0, 10), within: 12 * m.size, max: 1).first {
                 let L = max(1, weaponLevel(.chems))
                 applyChem(j, m.n, dmg: m.damage)
                 if m.spin >= 0 { applyChem(j, Int(m.spin), dmg: m.damage * 0.5) }
@@ -715,7 +715,7 @@ extension Game {
                     m.vel = m.vel * 0.9 + want * 0.1
                 } else { m.vel *= 0.97 }
                 m.pos += m.vel * dt
-                if m.tick <= 0, let j = crewNear(m.pos - V2(0, 8), within: 18, max: 1).first {
+                if m.tick <= 0, let j = crewNear(m.pos - V2(0, 8), within: 18 * m.size, max: 1).first {
                     m.tick = 0.5
                     hit(j, m.damage, knock: m.vel.normalized * 60, color: c)
                     marks.append(Mark(pos: enemies[j].pos + V2(0, 14), angle: m.vel.angle, life: 0.2, maxLife: 0.2, color: V4(1, 0.5, 0.6, 1), n: 3, len: 12))

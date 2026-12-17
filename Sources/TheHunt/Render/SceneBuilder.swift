@@ -946,6 +946,23 @@ final class SceneBuilder {
         for m in g.magics {
             let c = m.kind.color
             let k = max(0, m.life / max(0.001, m.maxLife))
+            // Amplify: summons and thrown things are drawn bigger, grown around where they stand
+            let marks = (world.count, fx.count, overlay.count, sortBuf.count)
+            defer {
+                let grows: Bool
+                switch m.kind {
+                case .mitosis, .bees, .familiar, .gnome, .tesla, .chems, .rift: grows = true
+                case .peel: grows = m.phase == 0
+                default: grows = false
+                }
+                if grows && abs(m.size - 1) > 0.01 {
+                    let s = m.size, o = m.pos
+                    func grow(_ a: inout [Inst], from: Int) {
+                        for q in from..<a.count { a[q].pos = o + (a[q].pos - o) * s; a[q].size *= s }
+                    }
+                    grow(&world, from: marks.0); grow(&fx, from: marks.1); grow(&overlay, from: marks.2); grow(&sortBuf, from: marks.3)
+                }
+            }
             switch m.kind {
             case .ricochet:
                 let p = m.pos

@@ -20,6 +20,8 @@ struct Magic {
     var spin: Float = 1
     var pts: [V2] = []     // constellation stars
     var t2: Float = 0      // spare timer (moon fling, tether tangle)
+    /// Amplify's growth for summons and thrown things: drawn this much bigger, and they reach this much further.
+    var size: Float = 1
 }
 
 /// One-off spell moments with a look of their own (drawn by SceneBuilder.drawVFX).
@@ -358,7 +360,7 @@ extension Game {
             let n = lv([1, 2, 2, 3, 5, 4, 4, 5, 5, 6], L)
             let dmg: Float = lv([18, 20, 22, 26, 28, 26, 28, 30, 33, 36], L)
             for k in 0..<n {
-                var m = Magic(kind: .mitosis, pos: playerPos + V2.polar(Float(k) * 2.4, 14), radius: 40 * areaMul.squareRoot(), damage: dmg,
+                var m = Magic(kind: .mitosis, pos: playerPos + V2.polar(Float(k) * 2.4, 14), radius: 40 * areaMul, damage: dmg,
                               life: 6 * durationMul, maxLife: 6 * durationMul, seed: rng.float(), improved: improved)
                 m.phase = L >= 3 ? 1 : 0          // 1: leaves acid
                 magics.append(m)
@@ -541,6 +543,7 @@ extension Game {
             dmgSrc = m.kind.rawValue
             let made = spawnCounts
             defer { tagNew(made, m.kind.rawValue) }
+            if m.maxLife >= 999 { m.size = areaMul }        // the ones that stay with me grow as I do
             m.life -= dt
             m.tick -= dt
             switch m.kind {
@@ -654,7 +657,7 @@ extension Game {
                             burst(at: m.pos, color: V4(0.9, 0.95, 1, 1), count: 16, speed: 180)
                             play(.splat, minInterval: 0.08)
                         } else {
-                            aoe(at: m.pos, radius: 22, damage: m.damage, color: m.kind.color, knock: 140, props: false)
+                            aoe(at: m.pos, radius: 22 * m.size, damage: m.damage, color: m.kind.color, knock: 140, props: false)
                         }
                         m.phase = 2
                     } else {
@@ -756,9 +759,9 @@ extension Game {
                 if !floorOK(next) { next = m.pos; m.vel = -m.vel }
                 m.pos = next
                 var touched = false
-                grid.query(m.pos, 14 + Game.maxEnemyRadius) { j in
+                grid.query(m.pos, 14 * m.size + Game.maxEnemyRadius) { j in
                     let e = self.enemies[j]
-                    if !e.dead && self.targetable(e) && (e.pos - m.pos).length < 10 + e.radius { touched = true }
+                    if !e.dead && self.targetable(e) && (e.pos - m.pos).length < 10 * m.size + e.radius { touched = true }
                 }
                 if touched || m.life <= 0 {
                     aoe(at: m.pos, radius: m.radius, damage: m.damage, color: m.kind.color, knock: 180)
@@ -817,7 +820,7 @@ extension Game {
                 m.life = 999
                 let improved = L >= WeaponID.improvedAt
                 let orbit = lv([46, 48, 50, 62, 64, 68, 70, 72, 74, 78], L) * areaMul.squareRoot()
-                let size: Float = lv([9, 9, 10, 12, 12, 13, 13, 14, 14, 15], L)
+                let size: Float = lv([9, 9, 10, 12, 12, 13, 13, 14, 14, 15], L) * areaMul
                 let dmg: Float = lv([12, 15, 16, 19, 21, 23, 25, 27, 29, 32], L)
                 m.t2 = max(0, m.t2 - dt)
                 let fling: Float = m.t2 > 0 ? sin(m.t2 / 0.9 * .pi) : 0
@@ -1155,6 +1158,7 @@ extension Game {
             magics[k] = m
         }
         magics.removeAll { $0.life <= 0 }
+        for q in spawned.indices { spawned[q].size = areaMul }
         magics += spawned
         if magics.count > 220 { magics.removeFirst(magics.count - 220) }
     }

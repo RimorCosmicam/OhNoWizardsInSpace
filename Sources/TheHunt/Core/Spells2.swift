@@ -311,7 +311,7 @@ extension Game {
                 var np = m.pos + m.vel * dt
                 station.resolve(&np, radius: 5)
                 m.pos = np
-                if d.length < 12 + enemies[j].radius { m.life = 0 }
+                if d.length < 12 * m.size + enemies[j].radius { m.life = 0 }
             }
             if m.life <= 0 {
                 aoe(at: m.pos, radius: 46 * areaMul.squareRoot(), damage: m.damage, color: c, knock: 220, props: false)
@@ -466,7 +466,7 @@ extension Game {
             let want = (goal - m.pos).normalized * (tgt != nil ? 300 : 200)
             m.vel += (want - m.vel) * min(1, dt * 7) + rng.direction() * 60 * dt * 10
             m.pos += m.vel * dt
-            if let t = tgt, m.tick <= 0, (enemies[t].pos + V2(0, 12) - m.pos).length < 14 + enemies[t].radius * 0.5 {
+            if let t = tgt, m.tick <= 0, (enemies[t].pos + V2(0, 12) - m.pos).length < 14 * m.size + enemies[t].radius * 0.5 {
                 m.tick = 0.35
                 var d = m.damage
                 if m.improved {

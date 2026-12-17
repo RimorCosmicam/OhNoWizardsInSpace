@@ -121,6 +121,18 @@ enum Snapshot {
             } }
             print("no \(kind) room"); return
         }
+        if let v = value("--amp") {
+            // the same summons with and without Amplify: --amp 0 or --amp 5, --spells mitosis,bees,...
+            let names = (value("--spells") ?? "mitosis,bees,familiar,gnome").split(separator: ",").map(String.init)
+            game.debugStart(station: 0, wizard: 0)
+            for _ in 0..<5 { game.update(dt: dt, input: FrameInput()) }
+            game.weapons = WeaponID.allCases.filter { names.contains("\($0)") }.map { WeaponState(id: $0, level: 5, timer: 0.1) }
+            game.passives[.amplify] = Int(v) ?? 0
+            game.god = true
+            for _ in 0..<Int(Float(value("--secs") ?? "2.5")! / dt) { game.update(dt: dt, input: game.autopilotInput()) }
+            write(renderer.renderOffscreen(width: w, height: h), w, h, to: "\(base)_amp\(v).png")
+            return
+        }
         if args.contains("--lobs") {
             // grenades, flasks and canisters mid-flight around the wizard, plus a cleaver: are they readable?
             game.debugStart(station: 0, wizard: 0)
